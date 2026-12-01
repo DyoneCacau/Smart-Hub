@@ -23,6 +23,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { useAppointments, usePatients, useProfessionals } from '@/hooks/useScheduling';
 import { patientAge, patientInitials, whatsappLink } from '@/lib/patientFormat';
 import { cn } from '@/lib/utils';
@@ -39,6 +40,9 @@ export default function Patients() {
   const { appointments } = useAppointments();
   const { professionals } = useProfessionals();
   const { segment } = useClinicSettings();
+  const { confirmWithPassword, passwordGate } = usePasswordGate();
+  const clientSingular = segment.client?.singular ?? 'Paciente';
+  const clientPlural = segment.client?.plural ?? 'Pacientes';
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -111,14 +115,20 @@ export default function Patients() {
     toast.success(`Paciente ${next === 'active' ? 'ativado' : 'desativado'} com sucesso!`);
   };
 
-  const handleDelete = (patient: Patient) => {
+  const handleDelete = async (patient: Patient) => {
     const linked = appointments.filter((a) => belongsTo(a, patient)).length;
     if (linked > 0) {
-      toast.error(`Este paciente tem ${linked} agendamento(s). Desative em vez de excluir.`);
+      toast.error(`Este ${clientSingular.toLowerCase()} tem ${linked} agendamento(s). Desative em vez de excluir.`);
       return;
     }
+    const ok = await confirmWithPassword({
+      title: `Excluir ${clientSingular.toLowerCase()}`,
+      description: `Para excluir ${patient.name}, confirme com a senha da sua conta.`,
+      confirmLabel: 'Excluir',
+    });
+    if (!ok) return;
     removePatient(patient.id);
-    toast.success('Paciente excluído');
+    toast.success(`${clientSingular} excluído`);
     setSelectedId(null);
   };
 
@@ -131,7 +141,15 @@ export default function Patients() {
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  const openForm = (patient: Patient | null) => {
+  const openForm = async (patient: Patient | null) => {
+    if (patient) {
+      const ok = await confirmWithPassword({
+        title: `Editar ${clientSingular.toLowerCase()}`,
+        description: `Para editar ${patient.name}, confirme com a senha da sua conta.`,
+        confirmLabel: 'Continuar',
+      });
+      if (!ok) return;
+    }
     setEditing(patient);
     setSelectedId(null);
     setFormOpen(true);
@@ -139,12 +157,12 @@ export default function Patients() {
 
   return (
     <AppLayout
-      title="Pacientes"
-      description={`Gerencie os pacientes ${segment.establishmentOf}`}
+      title={clientPlural}
+      description={`Gerencie os ${clientPlural.toLowerCase()} ${segment.establishmentOf}`}
       actions={
-        <Button onClick={() => openForm(null)}>
+        <Button onClick={() => void openForm(null)}>
           <Plus className="mr-2 h-4 w-4" />
-          Novo paciente
+          Novo {clientSingular.toLowerCase()}
         </Button>
       }
     >
@@ -270,8 +288,8 @@ export default function Patients() {
           {filtered.length === 0 && (
             <div className="col-span-full rounded-lg border border-dashed py-12 text-center text-muted-foreground">
               {patients.length === 0
-                ? 'Nenhum paciente cadastrado ainda. Clique em "Novo paciente" para começar.'
-                : 'Nenhum paciente encontrado'}
+                ? `Nenhum ${clientSingular.toLowerCase()} cadastrado ainda. Clique em "Novo ${clientSingular.toLowerCase()}" para começar.`
+                : `Nenhum ${clientSingular.toLowerCase()} encontrado`}
             </div>
           )}
         </div>
@@ -281,9 +299,9 @@ export default function Patients() {
         patient={selected}
         appointments={selected ? entries.filter((a) => belongsTo(a, selected)) : []}
         onOpenChange={(open) => !open && setSelectedId(null)}
-        onEdit={openForm}
+        onEdit={(patient) => void openForm(patient)}
         onToggleStatus={handleToggleStatus}
-        onDelete={handleDelete}
+        onDelete={(patient) => void handleDelete(patient)}
         onWhatsApp={handleWhatsApp}
       />
 
@@ -294,6 +312,7 @@ export default function Patients() {
         existingPatients={patients}
         onSave={handleSave}
       />
+      {passwordGate}
     </AppLayout>
   );
 }

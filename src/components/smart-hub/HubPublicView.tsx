@@ -66,8 +66,9 @@ export const HubPublicView = memo(function HubPublicView({
   const theme = payload.theme;
   const visual: SmartHubVisualConfig = mergeVisualConfig(hub.style_preset, hub.visual_config);
 
-  const primary = theme?.primary_color || hub.primary_color || visual.button_bg_color || '#0F766E';
-  const textColor = visual.text_color || theme?.text_color || undefined;
+  const primary = hub.primary_color || theme?.primary_color || visual.button_bg_color || '#0F766E';
+  const textColor = visual.text_color || theme?.text_color || '#111111';
+  const titleColor = hub.primary_color || textColor;
   const blocks = ensureBannerBlock(hub.layout_blocks);
   const hasWhatsappBlock = blocks.includes('whatsapp');
   const hasSocialBlock = blocks.includes('social');
@@ -230,7 +231,7 @@ export const HubPublicView = memo(function HubPublicView({
             description={hasDescription ? null : hub.description}
             logoUrl={hasLogoBlock ? null : hub.logo_url}
             showLogo={!hasLogoBlock}
-            primaryColor={primary}
+            textColor={titleColor}
             className={align}
           />
         );
@@ -241,7 +242,7 @@ export const HubPublicView = memo(function HubPublicView({
             key={`${block}-${index}`}
             description={hub.description}
             showLogo={false}
-            primaryColor={primary}
+            textColor={titleColor}
             className={align}
           />
         );

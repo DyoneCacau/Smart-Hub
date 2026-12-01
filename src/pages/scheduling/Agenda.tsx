@@ -14,8 +14,11 @@ import { MonthView } from '@/components/agenda/MonthView';
 import { AppointmentFormDialog } from '@/components/agenda/AppointmentFormDialog';
 import type { AppointmentActions } from '@/components/agenda/AppointmentCard';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { useClinicSpaces } from '@/hooks/useClinicSpaces';
+import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { useAppointments, usePatients, useProcedures, useProfessionals } from '@/hooks/useScheduling';
 import { whatsappLink } from '@/lib/patientFormat';
+import { formatMoney } from '@/lib/roomRental';
 import type { AgendaEntry, AgendaView, Appointment, AppointmentInput } from '@/types/scheduling';
 
 function whatsappUrl(
@@ -37,13 +40,16 @@ function whatsappUrl(
 export default function Agenda() {
   const { appointments, createAppointment, updateAppointment, removeAppointment } = useAppointments();
   const { professionals, activeProfessionals } = useProfessionals();
+  const { rooms, units } = useClinicSpaces();
   const { procedures, activeProcedures } = useProcedures();
   const { patients } = usePatients();
   const { segment, establishmentName } = useClinicSettings();
+  const { confirmWithPassword, passwordGate } = usePasswordGate();
 
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedProfessional, setSelectedProfessional] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
+  const [selectedUnit, setSelectedUnit] = useState('all');
   const [view, setView] = useState<AgendaView>('day');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Appointment | null>(null);
@@ -52,11 +58,21 @@ export default function Agenda() {
 
   const entries: AgendaEntry[] = useMemo(() => {
     const names = new Map(professionals.map((p) => [p.id, p.name]));
-    return appointments.map((apt) => ({
-      ...apt,
-      professionalName: names.get(apt.professionalId) ?? 'Profissional removido',
-    }));
-  }, [appointments, professionals]);
+    const roomById = new Map(rooms.map((room) => [room.id, room]));
+    const unitById = new Map(units.map((unit) => [unit.id, unit]));
+    return appointments.map((apt) => {
+      const room = apt.roomId ? roomById.get(apt.roomId) : undefined;
+      const unit = room ? unitById.get(room.unitId) : undefined;
+      return {
+        ...apt,
+        professionalName: names.get(apt.professionalId) ?? 'Profissional removido',
+        roomName: apt.roomId ? room?.name ?? 'Sala removida' : undefined,
+        unitId: unit?.id,
+        unitName: unit?.name,
+        unitColor: unit?.color,
+      };
+    });
+  }, [appointments, professionals, rooms, units]);
 
   const filtered = useMemo(
     () =>
@@ -64,9 +80,10 @@ export default function Agenda() {
         if (apt.status === 'cancelled') return false;
         if (selectedProfessional !== 'all' && apt.professionalId !== selectedProfessional) return false;
         if (selectedStatus !== 'all' && apt.status !== selectedStatus) return false;
+        if (selectedUnit !== 'all' && apt.unitId !== selectedUnit) return false;
         return true;
       }),
-    [entries, selectedProfessional, selectedStatus],
+    [entries, selectedProfessional, selectedStatus, selectedUnit],
   );
 
   const dayEntries = useMemo(() => {
@@ -84,21 +101,39 @@ export default function Agenda() {
     return filtered.filter((apt) => apt.date >= from && apt.date <= to);
   }, [view, dayEntries, filtered, selectedDate]);
 
-  const openForm = (appointment: Appointment | null, date?: Date, startTime?: string) => {
+  const awaitingPayment = useMemo(() => {
+    if (segment.id !== 'academia') return [];
+    return statsEntries
+      .filter((apt) => apt.paymentStatus === 'pending')
+      .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+  }, [segment.id, statsEntries]);
+
+  const openForm = async (appointment: Appointment | null, date?: Date, startTime?: string) => {
+    if (appointment) {
+      const ok = await confirmWithPassword({
+        title: 'Editar agendamento',
+        description: `Para editar o horário de ${appointment.patientName}, confirme com a senha da sua conta.`,
+        confirmLabel: 'Continuar',
+      });
+      if (!ok) return;
+    }
     setEditing(appointment);
     setSlotDate(date ?? null);
     setSlotStartTime(startTime ?? null);
     setFormOpen(true);
   };
 
-  const handleSave = (data: AppointmentInput, id?: string) => {
+  const handleSave = (data: AppointmentInput | AppointmentInput[], id?: string) => {
+    const bookings = Array.isArray(data) ? data : [data];
     if (id) {
-      updateAppointment(id, data);
-      toast.success('Agendamento atualizado');
+      updateAppointment(id, bookings[0]);
+      bookings.slice(1).forEach((item) => createAppointment(item));
     } else {
-      createAppointment(data);
-      toast.success('Agendamento criado');
+      bookings.forEach((item) => createAppointment(item));
     }
+    toast.success(
+      bookings.length > 1 ? `${bookings.length} horários reservados` : id ? 'Agendamento atualizado' : 'Agendamento criado'
+    );
   };
 
   const setStatus = (appointment: AgendaEntry, status: Appointment['status'], message: string) => {
@@ -107,7 +142,7 @@ export default function Agenda() {
   };
 
   const actions: AppointmentActions = {
-    onEdit: (apt) => openForm(apt),
+    onEdit: (apt) => void openForm(apt),
     onConfirm: (apt) => setStatus(apt, 'confirmed', 'Agendamento confirmado'),
     onComplete: (apt) => setStatus(apt, 'completed', 'Atendimento finalizado'),
     onMarkNoShow: (apt) => setStatus(apt, 'no_show', 'Marcado como faltou'),
@@ -118,8 +153,25 @@ export default function Agenda() {
       });
     },
     onDelete: (apt) => {
-      removeAppointment(apt.id);
-      toast.success('Agendamento excluído');
+      void (async () => {
+        const ok = await confirmWithPassword({
+          title: 'Excluir agendamento',
+          description: `Para excluir o horário de ${apt.patientName}, confirme com a senha da sua conta.`,
+          confirmLabel: 'Excluir',
+        });
+        if (!ok) return;
+        removeAppointment(apt.id);
+        toast.success('Agendamento excluído');
+      })();
+    },
+    onMarkPaid: (apt) => {
+      updateAppointment(apt.id, { paymentStatus: 'paid' });
+      toast.success('Baixa registrada. O pagamento ficou como recebido.', {
+        action: {
+          label: 'Desfazer',
+          onClick: () => updateAppointment(apt.id, { paymentStatus: apt.paymentStatus }),
+        },
+      });
     },
     onWhatsApp: (apt) => {
       const preparation = procedures.find((p) => p.id === apt.procedureId)?.preparation;
@@ -137,14 +189,14 @@ export default function Agenda() {
       title="Agenda"
       description={`Gerencie os agendamentos ${segment.establishmentOf}`}
       actions={
-        <Button onClick={() => openForm(null, selectedDate)}>
+        <Button onClick={() => void openForm(null, selectedDate)}>
           <Plus className="mr-2 h-4 w-4" />
           Novo agendamento
         </Button>
       }
     >
       <div className="space-y-6">
-        {activeProfessionals.length === 0 && (
+        {activeProfessionals.length === 0 && segment.id !== 'academia' && rooms.filter((room) => room.isActive).length === 0 && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             Nenhum profissional ativo cadastrado.{' '}
             <Link to="/profissionais" className="font-medium underline">
@@ -156,6 +208,34 @@ export default function Agenda() {
 
         <AgendaStats appointments={statsEntries} />
 
+        {awaitingPayment.length > 0 ? (
+          <div className="space-y-3 rounded-lg border bg-card p-4">
+            <div>
+              <p className="text-sm font-medium">Aguardando baixa</p>
+              <p className="text-xs text-muted-foreground">
+                O profissional paga o Pix na reserva. Confirme aqui quando o valor cair na conta da academia.
+              </p>
+            </div>
+            <ul className="space-y-2">
+              {awaitingPayment.map((apt) => (
+                <li key={apt.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-medium">{apt.patientName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {format(new Date(`${apt.date}T00:00:00`), "dd/MM", { locale: ptBR })} · {apt.startTime}
+                      {apt.roomName ? ` · ${apt.roomName}` : ''}
+                      {apt.procedurePrice ? ` · ${formatMoney(apt.procedurePrice)}` : ''}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => actions.onMarkPaid(apt)}>
+                    Dar baixa
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         <AgendaFilters
           selectedDate={selectedDate}
           onDateChange={setSelectedDate}
@@ -166,13 +246,16 @@ export default function Agenda() {
           view={view}
           onViewChange={setView}
           professionals={professionals}
+          units={units}
+          selectedUnit={selectedUnit}
+          onUnitChange={setSelectedUnit}
         />
 
         {view === 'day' && (
           <DayView
             date={selectedDate}
             appointments={dayEntries}
-            onSlotClick={(startTime) => openForm(null, selectedDate, startTime)}
+            onSlotClick={(startTime) => void openForm(null, selectedDate, startTime)}
             {...actions}
           />
         )}
@@ -180,7 +263,7 @@ export default function Agenda() {
           <WeekView
             date={selectedDate}
             appointments={filtered}
-            onSlotClick={(day, startTime) => openForm(null, day, startTime)}
+            onSlotClick={(day, startTime) => void openForm(null, day, startTime)}
             {...actions}
           />
         )}
@@ -208,6 +291,7 @@ export default function Agenda() {
         initialDate={slotDate ?? selectedDate}
         initialStartTime={slotStartTime ?? undefined}
       />
+      {passwordGate}
     </AppLayout>
   );
 }

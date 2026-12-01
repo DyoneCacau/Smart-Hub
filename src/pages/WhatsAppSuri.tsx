@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { AlertTriangle, BellRing, CalendarCheck, Clock, Loader2, Send } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, BellRing, CalendarCheck, Clock, Loader2, Send, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { SuriSetupGuide } from '@/components/whatsapp/SuriSetupGuide';
+import { SURI_GUIDE_ID, SuriSetupGuide } from '@/components/whatsapp/SuriSetupGuide';
 import { WhatsAppHistoryCard } from '@/components/whatsapp/WhatsAppHistoryCard';
 import {
   DEFAULT_WHATSAPP_SETTINGS,
@@ -23,34 +24,51 @@ import { formatPhoneMaskBr } from '@/services/smartHub/BookingService';
 const HOURS_BEFORE_OPTIONS = [1, 2, 3, 4, 6, 8, 12];
 const URL_PATTERN = /^https:\/\/\S+$/;
 
-const URL_FIELD: Record<
-  WhatsAppMessageKind,
-  'booking_webhook_url' | 'day_before_webhook_url' | 'same_day_webhook_url'
-> = {
-  booking: 'booking_webhook_url',
-  day_before: 'day_before_webhook_url',
-  same_day: 'same_day_webhook_url',
-};
+const URL_FIELDS = ['booking_webhook_url', 'day_before_webhook_url', 'same_day_webhook_url'] as const;
 
-const ENABLED_FIELD: Record<WhatsAppMessageKind, 'booking_enabled' | 'day_before_enabled' | 'same_day_enabled'> = {
+/** Um único fluxo da Suri recebe as três mensagens e separa pelo campo `evento`. */
+function singleWebhookUrl(settings: WhatsAppSettings): string | null {
+  return URL_FIELDS.map((field) => settings[field]?.trim()).find(Boolean) ?? null;
+}
+
+function withWebhookUrl(settings: WhatsAppSettings, url: string | null): WhatsAppSettings {
+  return { ...settings, booking_webhook_url: url, day_before_webhook_url: url, same_day_webhook_url: url };
+}
+
+const ENABLED_FIELD: Record<
+  WhatsAppMessageKind,
+  'booking_enabled' | 'day_before_enabled' | 'same_day_enabled' | 'new_lead_enabled'
+> = {
   booking: 'booking_enabled',
   day_before: 'day_before_enabled',
   same_day: 'same_day_enabled',
+  new_lead: 'new_lead_enabled',
 };
 
 const MESSAGE_TITLES: Record<WhatsAppMessageKind, string> = {
   booking: 'Confirmação do agendamento',
   day_before: 'Lembrete na véspera',
   same_day: 'Lembrete no dia',
+  new_lead: 'Boas-vindas ao lead novo',
 };
 
 export default function WhatsAppSuri() {
-  const { settings, isLoading, setupMissing, loadError, history, historyLoading, saveSettings, sendTest, refreshHistory } =
-    useWhatsAppSettings();
+  const {
+    settings,
+    leadSupported,
+    isLoading,
+    setupMissing,
+    loadError,
+    history,
+    historyLoading,
+    saveSettings,
+    sendTest,
+    refreshHistory,
+  } = useWhatsAppSettings();
 
   if (!isSupabaseConfigured) {
     return (
-      <AppLayout title="WhatsApp (Suri)" description="Confirmações e lembretes automáticos pelo número da clínica">
+      <AppLayout title="Conectar API Oficial" description="Confirmações e lembretes automáticos pelo número da clínica">
         <Card>
           <CardContent className="p-6 text-sm text-muted-foreground">
             Os envios automáticos rodam no servidor e só funcionam com o app conectado ao Supabase.
@@ -62,7 +80,7 @@ export default function WhatsAppSuri() {
 
   if (setupMissing) {
     return (
-      <AppLayout title="WhatsApp (Suri)" description="Confirmações e lembretes automáticos pelo número da clínica">
+      <AppLayout title="Conectar API Oficial" description="Confirmações e lembretes automáticos pelo número da clínica">
         <Card className="border-amber-300 bg-amber-50">
           <CardContent className="flex items-start gap-3 p-6 text-sm">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
@@ -82,7 +100,7 @@ export default function WhatsAppSuri() {
 
   if (isLoading) {
     return (
-      <AppLayout title="WhatsApp (Suri)" description="Confirmações e lembretes automáticos pelo número da clínica">
+      <AppLayout title="Conectar API Oficial" description="Confirmações e lembretes automáticos pelo número da clínica">
         <p className="text-sm text-muted-foreground">Carregando…</p>
       </AppLayout>
     );
@@ -90,7 +108,7 @@ export default function WhatsAppSuri() {
 
   if (loadError) {
     return (
-      <AppLayout title="WhatsApp (Suri)" description="Confirmações e lembretes automáticos pelo número da clínica">
+      <AppLayout title="Conectar API Oficial" description="Confirmações e lembretes automáticos pelo número da clínica">
         <p className="text-sm text-destructive">Não foi possível carregar a configuração. Recarregue a página.</p>
       </AppLayout>
     );
@@ -99,6 +117,7 @@ export default function WhatsAppSuri() {
   return (
     <WhatsAppSuriForm
       initial={settings ?? DEFAULT_WHATSAPP_SETTINGS}
+      leadSupported={leadSupported}
       history={history}
       historyLoading={historyLoading}
       onSave={saveSettings}
@@ -110,6 +129,7 @@ export default function WhatsAppSuri() {
 
 interface WhatsAppSuriFormProps {
   initial: WhatsAppSettings;
+  leadSupported: boolean;
   history: ReturnType<typeof useWhatsAppSettings>['history'];
   historyLoading: boolean;
   onSave: (next: WhatsAppSettings) => Promise<void>;
@@ -117,34 +137,35 @@ interface WhatsAppSuriFormProps {
   onRefreshHistory: () => Promise<void>;
 }
 
-function WhatsAppSuriForm({ initial, history, historyLoading, onSave, onTest, onRefreshHistory }: WhatsAppSuriFormProps) {
-  const [form, setForm] = useState<WhatsAppSettings>(initial);
+function WhatsAppSuriForm({
+  initial,
+  leadSupported,
+  history,
+  historyLoading,
+  onSave,
+  onTest,
+  onRefreshHistory,
+}: WhatsAppSuriFormProps) {
+  const [form, setForm] = useState<WhatsAppSettings>(() => withWebhookUrl(initial, singleWebhookUrl(initial)));
   const [saved, setSaved] = useState<WhatsAppSettings>(initial);
   const [saving, setSaving] = useState(false);
   const [testPhone, setTestPhone] = useState('');
   const [testing, setTesting] = useState<WhatsAppMessageKind | null>(null);
+  const hadSeparateUrls = new Set(URL_FIELDS.map((field) => saved[field]?.trim()).filter(Boolean)).size > 1;
 
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
   const update = <K extends keyof WhatsAppSettings>(key: K, value: WhatsAppSettings[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
+  const webhookUrl = form.booking_webhook_url ?? '';
 
-  const normalized = (next: WhatsAppSettings): WhatsAppSettings => ({
-    ...next,
-    booking_webhook_url: next.booking_webhook_url?.trim() || null,
-    day_before_webhook_url: next.day_before_webhook_url?.trim() || null,
-    same_day_webhook_url: next.same_day_webhook_url?.trim() || null,
-  });
+  const normalized = (next: WhatsAppSettings): WhatsAppSettings =>
+    withWebhookUrl(next, next.booking_webhook_url?.trim() || null);
 
   const validate = (next: WhatsAppSettings): string | null => {
-    for (const kind of Object.keys(URL_FIELD) as WhatsAppMessageKind[]) {
-      const url = next[URL_FIELD[kind]];
-      if (url && !URL_PATTERN.test(url)) {
-        return `${MESSAGE_TITLES[kind]}: a URL do webhook precisa começar com https://`;
-      }
-      if (next.is_active && next[ENABLED_FIELD[kind]] && !url) {
-        return `${MESSAGE_TITLES[kind]}: cole a URL do webhook da Suri ou desligue esta mensagem.`;
-      }
-    }
+    const url = next.booking_webhook_url;
+    if (url && !URL_PATTERN.test(url)) return 'O link do webhook precisa começar com https://';
+    const anyEnabled = (Object.keys(ENABLED_FIELD) as WhatsAppMessageKind[]).some((kind) => next[ENABLED_FIELD[kind]]);
+    if (next.is_active && anyEnabled && !url) return 'Cole o link do webhook da Suri ou desligue os envios.';
     return null;
   };
 
@@ -173,9 +194,8 @@ function WhatsAppSuriForm({ initial, history, historyLoading, onSave, onTest, on
       toast.error('Informe o telefone para testes (com DDD).');
       return;
     }
-    const url = form[URL_FIELD[kind]]?.trim();
-    if (!url) {
-      toast.error('Cole a URL do webhook desta mensagem antes de testar.');
+    if (!webhookUrl.trim()) {
+      toast.error('Cole o link do webhook da Suri antes de testar.');
       return;
     }
     if (dirty) {
@@ -207,28 +227,9 @@ function WhatsAppSuriForm({ initial, history, historyLoading, onSave, onTest, on
     </Button>
   );
 
-  const urlInput = (kind: WhatsAppMessageKind) => {
-    const field = URL_FIELD[kind];
-    const id = `webhook-${kind}`;
-    return (
-      <div className="space-y-1.5">
-        <Label htmlFor={id}>URL do webhook (gatilho do fluxo na Suri)</Label>
-        <Input
-          id={id}
-          type="url"
-          inputMode="url"
-          placeholder="https://….azurewebsites.net/flow/hook?type=1000&channelId=…&flowId=…"
-          value={form[field] ?? ''}
-          onChange={(e) => update(field, e.target.value)}
-          className="font-mono text-xs"
-        />
-      </div>
-    );
-  };
-
   return (
     <AppLayout
-      title="WhatsApp (Suri)"
+      title="Conectar API Oficial"
       description="Confirmações e lembretes automáticos pelo número da clínica"
       actions={
         <Button onClick={() => void handleSave()} disabled={saving || !dirty}>
@@ -270,7 +271,7 @@ function WhatsAppSuriForm({ initial, history, historyLoading, onSave, onTest, on
           <CardHeader className="flex flex-col gap-4 space-y-0 sm:flex-row sm:items-end sm:justify-between">
             <div className="space-y-1.5">
               <CardTitle className="text-lg">Mensagens</CardTitle>
-              <CardDescription>Cada mensagem chama o webhook de um fluxo da Suri.</CardDescription>
+              <CardDescription>Todas as mensagens chamam o mesmo fluxo da Suri.</CardDescription>
             </div>
             <div className="w-full space-y-1.5 sm:w-56">
               <Label htmlFor="test-phone">Telefone para testes</Label>
@@ -285,6 +286,40 @@ function WhatsAppSuriForm({ initial, history, historyLoading, onSave, onTest, on
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="suri-webhook">Link do webhook da Suri (gatilho do fluxo)</Label>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-primary hover:underline"
+                  onClick={() => document.getElementById(SURI_GUIDE_ID)?.scrollIntoView({ behavior: 'smooth' })}
+                >
+                  Onde encontro esse link?
+                </button>
+              </div>
+              <Input
+                id="suri-webhook"
+                type="url"
+                inputMode="url"
+                placeholder="https://….azurewebsites.net/flow/hook?type=1000&channelId=…&flowId=…"
+                value={webhookUrl}
+                onChange={(e) => setForm((prev) => withWebhookUrl(prev, e.target.value))}
+                className="font-mono text-xs"
+              />
+              <p className="text-xs text-muted-foreground">
+                O mesmo link recebe todas as mensagens. No fluxo da Suri, use o campo{' '}
+                <code className="font-mono">evento</code> para escolher o modelo: <code className="font-mono">booking</code>{' '}
+                (confirmação), <code className="font-mono">day_before</code> (véspera),{' '}
+                <code className="font-mono">same_day</code> (no dia) ou <code className="font-mono">new_lead</code> (lead
+                novo no Kanban).
+              </p>
+              {hadSeparateUrls && (
+                <p className="text-xs text-amber-700">
+                  Você tinha um link diferente para cada mensagem. Ao salvar, as três passam a usar o link acima.
+                </p>
+              )}
+            </div>
+
             <MessageBlock
               icon={<CalendarCheck className="h-5 w-5" />}
               title={MESSAGE_TITLES.booking}
@@ -292,9 +327,7 @@ function WhatsAppSuriForm({ initial, history, historyLoading, onSave, onTest, on
               enabled={form.booking_enabled}
               onEnabledChange={(v) => update('booking_enabled', v)}
               action={testButton('booking')}
-            >
-              {urlInput('booking')}
-            </MessageBlock>
+            />
 
             <MessageBlock
               icon={<BellRing className="h-5 w-5" />}
@@ -304,17 +337,14 @@ function WhatsAppSuriForm({ initial, history, historyLoading, onSave, onTest, on
               onEnabledChange={(v) => update('day_before_enabled', v)}
               action={testButton('day_before')}
             >
-              <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
-                <div className="space-y-1.5">
-                  <Label htmlFor="day-before-time">Enviar a partir de</Label>
-                  <Input
-                    id="day-before-time"
-                    type="time"
-                    value={form.day_before_time}
-                    onChange={(e) => update('day_before_time', e.target.value || '18:00')}
-                  />
-                </div>
-                {urlInput('day_before')}
+              <div className="w-full space-y-1.5 sm:w-40">
+                <Label htmlFor="day-before-time">Enviar a partir de</Label>
+                <Input
+                  id="day-before-time"
+                  type="time"
+                  value={form.day_before_time}
+                  onChange={(e) => update('day_before_time', e.target.value || '18:00')}
+                />
               </div>
             </MessageBlock>
 
@@ -326,28 +356,53 @@ function WhatsAppSuriForm({ initial, history, historyLoading, onSave, onTest, on
               onEnabledChange={(v) => update('same_day_enabled', v)}
               action={testButton('same_day')}
             >
-              <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
-                <div className="space-y-1.5">
-                  <Label htmlFor="same-day-hours">Antecedência</Label>
-                  <Select
-                    value={String(form.same_day_hours_before)}
-                    onValueChange={(v) => update('same_day_hours_before', Number(v))}
-                  >
-                    <SelectTrigger id="same-day-hours">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {HOURS_BEFORE_OPTIONS.map((h) => (
-                        <SelectItem key={h} value={String(h)}>
-                          {h} {h === 1 ? 'hora antes' : 'horas antes'}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                {urlInput('same_day')}
+              <div className="w-full space-y-1.5 sm:w-40">
+                <Label htmlFor="same-day-hours">Antecedência</Label>
+                <Select
+                  value={String(form.same_day_hours_before)}
+                  onValueChange={(v) => update('same_day_hours_before', Number(v))}
+                >
+                  <SelectTrigger id="same-day-hours">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {HOURS_BEFORE_OPTIONS.map((h) => (
+                      <SelectItem key={h} value={String(h)}>
+                        {h} {h === 1 ? 'hora antes' : 'horas antes'}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </MessageBlock>
+
+            {leadSupported ? (
+              <MessageBlock
+                icon={<UserPlus className="h-5 w-5" />}
+                title={MESSAGE_TITLES.new_lead}
+                description="Enviada quando alguém preenche um formulário do Smart Hub ou um anúncio da Meta e entra no Kanban de leads."
+                enabled={form.new_lead_enabled}
+                onEnabledChange={(v) => update('new_lead_enabled', v)}
+                action={testButton('new_lead')}
+              >
+                <p className="text-xs text-muted-foreground">
+                  Cada lead recebe a mensagem uma vez, quando o card é criado. Cards criados à mão no Kanban não
+                  disparam mensagem.{' '}
+                  <Link to="/kanban" className="font-medium text-primary hover:underline">
+                    Abrir Kanban
+                  </Link>
+                </p>
+              </MessageBlock>
+            ) : (
+              <section className="flex items-start gap-3 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                <UserPlus className="mt-0.5 h-5 w-5 shrink-0" />
+                <p>
+                  Para a Suri mandar mensagem aos leads novos do Kanban (formulários e anúncios da Meta), rode{' '}
+                  <code className="font-mono">supabase/ATUALIZACAO_05_KANBAN_FORMULARIOS.sql</code> no SQL Editor do
+                  Supabase e recarregue a página.
+                </p>
+              </section>
+            )}
 
             <p className="text-xs text-muted-foreground">
               Cada consulta recebe cada mensagem uma única vez. Quem agenda depois do horário do lembrete recebe só a
@@ -372,7 +427,7 @@ interface MessageBlockProps {
   enabled: boolean;
   onEnabledChange: (value: boolean) => void;
   action: React.ReactNode;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 function MessageBlock({ icon, title, description, enabled, onEnabledChange, action, children }: MessageBlockProps) {

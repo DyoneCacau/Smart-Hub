@@ -104,6 +104,8 @@ export interface SmartHubButtonCaptureConfig {
   open_in_new_tab?: boolean;
   /** Assunto opcional para ação e-mail (mailto). */
   email_subject?: string | null;
+  /** Formulário personalizado (aba Formulários) aberto pelo botão. */
+  form_id?: string | null;
 }
 
 export type SmartHubStylePreset =
@@ -149,6 +151,16 @@ export interface SmartHubVisualConfig {
   shadow_style?: 'none' | 'sm' | 'md' | 'lg';
   spacing?: 'compact' | 'normal' | 'relaxed';
   floating_whatsapp?: boolean;
+  /** O que o visitante escolhe no segundo passo da reserva. */
+  booking_pick?: 'professional' | 'room';
+  booking_rooms?: { id: string; name: string; hour_price?: number; unit_name?: string; unit_color?: string }[];
+  booking_hours?: { start: string; end: string; days: number[] };
+  /** Como a academia cobra o profissional que reserva a sala. */
+  booking_charge?: 'hour' | 'room' | 'fixed';
+  booking_hour_price?: number;
+  booking_fixed_price?: number;
+  /** Chave Pix da academia. O valor cai na conta dela; a reserva continua pendente. */
+  booking_pix_key?: string;
 }
 
 export interface SmartHubValidationIssue {

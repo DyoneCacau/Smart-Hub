@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import {
+  ClipboardList,
   FileEdit,
   LayoutTemplate,
   MousePointerClick,
@@ -18,6 +19,7 @@ const NAV_ITEMS = [
   { label: 'Páginas', path: '/smart-hub/paginas', icon: FileEdit },
   { label: 'Templates', path: '/smart-hub/templates', icon: LayoutTemplate },
   { label: 'Botões', path: '/smart-hub/botoes', icon: MousePointerClick },
+  { label: 'Formulários', path: '/smart-hub/formularios', icon: ClipboardList },
   { label: 'Analytics', path: '/smart-hub/analytics', icon: BarChart3 },
   { label: 'Configurações', path: '/smart-hub/configuracoes', icon: Settings },
   { label: 'Domínio', path: '/smart-hub/dominio', icon: Globe },

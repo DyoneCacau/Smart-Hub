@@ -21,6 +21,7 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { useProcedures } from '@/hooks/useScheduling';
 import {
   BILLING_UNIT_LABELS,
@@ -48,6 +49,7 @@ function currency(value: number): string {
 export default function Procedures() {
   const { procedures, createProcedure, addProcedureTemplates, updateProcedure, removeProcedure } = useProcedures();
   const { segment } = useClinicSettings();
+  const { confirmWithPassword, passwordGate } = usePasswordGate();
   const { singular, plural } = segment.service;
   const singularLower = singular.toLowerCase();
   const pluralLower = plural.toLowerCase();
@@ -111,7 +113,13 @@ export default function Procedures() {
     setDialogOpen(true);
   };
 
-  const openEdit = (procedure: Procedure) => {
+  const openEdit = async (procedure: Procedure) => {
+    const ok = await confirmWithPassword({
+      title: `Editar ${singularLower}`,
+      description: `Para editar "${procedure.name}", confirme com a senha da sua conta.`,
+      confirmLabel: 'Continuar',
+    });
+    if (!ok) return;
     const { id: _id, ...rest } = procedure;
     setEditing(procedure);
     setForm({ ...rest, preparation: rest.preparation ?? null });
@@ -142,8 +150,14 @@ export default function Procedures() {
     setDialogOpen(false);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!editing) return;
+    const ok = await confirmWithPassword({
+      title: `Excluir ${singularLower}`,
+      description: `Para excluir "${editing.name}", confirme com a senha da sua conta.`,
+      confirmLabel: 'Excluir',
+    });
+    if (!ok) return;
     removeProcedure(editing.id);
     toast.success(`${singular} excluído`);
     setDialogOpen(false);
@@ -289,7 +303,7 @@ export default function Procedures() {
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button variant="ghost" size="icon" onClick={() => openEdit(procedure)}>
+                          <Button variant="ghost" size="icon" onClick={() => void openEdit(procedure)}>
                             <Pencil className="h-4 w-4" />
                             <span className="sr-only">Editar {procedure.name}</span>
                           </Button>
@@ -424,7 +438,11 @@ export default function Procedures() {
 
           <DialogFooter className="gap-2 sm:justify-between">
             {editing ? (
-              <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={handleDelete}>
+              <Button
+                variant="ghost"
+                className="text-destructive hover:text-destructive"
+                onClick={() => void handleDelete()}
+              >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Excluir
               </Button>
@@ -442,6 +460,7 @@ export default function Procedures() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {passwordGate}
     </AppLayout>
   );
 }

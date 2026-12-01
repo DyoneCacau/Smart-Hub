@@ -8,7 +8,8 @@ interface HubHeaderProps {
   description?: string | null;
   logoUrl?: string | null;
   showLogo?: boolean;
-  primaryColor?: string;
+  /** Cor do nome na página. */
+  textColor?: string;
   className?: string;
 }
 
@@ -18,7 +19,7 @@ export const HubHeader = memo(function HubHeader({
   description,
   logoUrl,
   showLogo = true,
-  primaryColor,
+  textColor,
   className,
 }: HubHeaderProps) {
   if (!title && !subtitle && !description && !(showLogo && logoUrl)) return null;
@@ -30,7 +31,7 @@ export const HubHeader = memo(function HubHeader({
         {title && (
           <h1
             className="text-2xl font-bold tracking-tight sm:text-3xl"
-            style={{ color: primaryColor }}
+            style={{ color: textColor || '#111111' }}
           >
             {title}
           </h1>

@@ -48,7 +48,8 @@ export function isValidBookingDuration(minutes: number): boolean {
  * Não cria dados — apenas checklist objetivo.
  */
 export function evaluateBookingReadiness(
-  snapshot: BookingReadinessSnapshot
+  snapshot: BookingReadinessSnapshot,
+  options?: { skipProfessional?: boolean }
 ): BookingReadinessResult {
   const activeProcedures = snapshot.procedures.filter(
     (p) => p.is_active !== false && isValidBookingDuration(Number(p.duration_minutes))
@@ -98,17 +99,17 @@ export function evaluateBookingReadiness(
     {
       id: 'professional_active',
       label: 'Pelo menos um profissional ativo',
-      ok: activeProfessionals.length > 0,
+      ok: options?.skipProfessional === true || activeProfessionals.length > 0,
     },
     {
       id: 'work_schedule',
       label: 'Pelo menos uma jornada ativa cadastrada',
-      ok: professionalsWithSchedule.length > 0,
+      ok: options?.skipProfessional === true || professionalsWithSchedule.length > 0,
     },
     {
       id: 'eligible_combo',
       label: 'Combinação elegível profissional ↔ procedimento com jornada',
-      ok: hasEligibleCombo,
+      ok: options?.skipProfessional === true || hasEligibleCombo,
     },
   ];
 
@@ -131,12 +132,14 @@ export async function fetchBookingReadiness(params: {
   clinicId: string;
   hasSmartHubModule: boolean;
   hasAgendaModule: boolean;
+  skipProfessional?: boolean;
 }): Promise<BookingReadinessResult> {
-  const { clinicId, hasSmartHubModule, hasAgendaModule } = params;
+  const { clinicId, hasSmartHubModule, hasAgendaModule, skipProfessional } = params;
 
   if (!isSupabaseConfigured) {
     return evaluateBookingReadiness(
-      localBookingReadinessSnapshot({ hasSmartHubModule, hasAgendaModule })
+      localBookingReadinessSnapshot({ hasSmartHubModule, hasAgendaModule }),
+      { skipProfessional }
     );
   }
 
@@ -179,5 +182,5 @@ export async function fetchBookingReadiness(params: {
             .map((p) => ({ professional_id: p.id, is_active: true }))
         : [],
     links: [],
-  });
+  }, { skipProfessional });
 }

@@ -206,9 +206,14 @@ export default function SmartHubDashboard() {
           <p className="truncate font-mono text-sm">{publicUrl}</p>
           <p className="mt-1 truncate text-sm font-medium">{hub.title}</p>
         </div>
-        <Badge variant={hub.status === 'published' ? 'default' : 'secondary'}>
-          {SMART_HUB_STATUS_LABELS[hub.status] || hub.status}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/smart-hub/dominio">Mudar endereço</Link>
+          </Button>
+          <Badge variant={hub.status === 'published' ? 'default' : 'secondary'}>
+            {SMART_HUB_STATUS_LABELS[hub.status] || hub.status}
+          </Badge>
+        </div>
       </div>
 
       <div className="mb-6">

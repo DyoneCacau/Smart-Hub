@@ -1,4 +1,4 @@
-import { Check, CheckCircle, Clock, Edit, MessageSquare, MoreVertical, Trash2, User, UserX, X } from 'lucide-react';
+import { Banknote, Check, CheckCircle, Clock, Edit, MessageSquare, MoreVertical, Trash2, User, UserX, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import type { AgendaEntry } from '@/types/scheduling';
+import { formatMoney } from '@/lib/roomRental';
 import { PAYMENT_CONFIG, STATUS_CONFIG } from './agendaStatus';
 
 export interface AppointmentActions {
@@ -19,6 +20,7 @@ export interface AppointmentActions {
   onCancel: (appointment: AgendaEntry) => void;
   onDelete: (appointment: AgendaEntry) => void;
   onWhatsApp: (appointment: AgendaEntry) => void;
+  onMarkPaid: (appointment: AgendaEntry) => void;
 }
 
 interface AppointmentCardProps extends AppointmentActions {
@@ -35,6 +37,7 @@ function AppointmentActionsMenu({
   onCancel,
   onDelete,
   onWhatsApp,
+  onMarkPaid,
   triggerClassName,
   iconClassName,
 }: AppointmentCardProps & { triggerClassName?: string; iconClassName?: string }) {
@@ -58,6 +61,15 @@ function AppointmentActionsMenu({
           <MessageSquare className="mr-2 h-4 w-4" />
           Enviar WhatsApp
         </DropdownMenuItem>
+        {appointment.paymentStatus !== 'paid' && appointment.paymentStatus !== 'refunded' && (
+          <DropdownMenuItem
+            onClick={() => onMarkPaid(appointment)}
+            className="text-emerald-600 focus:text-emerald-600"
+          >
+            <Banknote className="mr-2 h-4 w-4" />
+            Dar baixa do pagamento
+          </DropdownMenuItem>
+        )}
         {appointment.status === 'pending' && (
           <DropdownMenuItem onClick={() => onConfirm(appointment)}>
             <Check className="mr-2 h-4 w-4" />
@@ -120,16 +132,21 @@ export function AppointmentCard(props: AppointmentCardProps) {
         className={cn(
           'group relative mb-1 flex cursor-pointer items-start gap-1 rounded-md border-l-4 px-2 py-1 text-xs transition-all hover:shadow-md',
           status.bg,
-          status.border,
+          !appointment.unitColor && status.border,
         )}
-        title={`${appointment.startTime} · ${appointment.patientName} - ${appointment.procedure}`}
+        style={appointment.unitColor ? { borderLeftColor: appointment.unitColor } : undefined}
+        title={`${appointment.startTime} · ${appointment.unitName ? `${appointment.unitName} · ` : ''}${appointment.patientName} - ${appointment.procedure}`}
         onClick={() => onEdit(appointment)}
       >
         <div className="min-w-0 flex-1">
           <div className="truncate font-medium">
             {appointment.startTime} {appointment.patientName}
           </div>
-          <div className="truncate text-muted-foreground">{appointment.procedure}</div>
+          <div className="truncate text-muted-foreground">
+            {appointment.unitName ? `${appointment.unitName} · ` : ''}
+            {appointment.roomName ? `${appointment.roomName} · ` : ''}
+            {appointment.procedure}
+          </div>
         </div>
         <AppointmentActionsMenu
           {...props}
@@ -141,7 +158,13 @@ export function AppointmentCard(props: AppointmentCardProps) {
   }
 
   return (
-    <div className={cn('rounded-lg border-l-4 bg-card p-4 shadow-sm transition-all hover:shadow-md', status.border)}>
+    <div
+      className={cn(
+        'rounded-lg border-l-4 bg-card p-4 shadow-sm transition-all hover:shadow-md',
+        !appointment.unitColor && status.border,
+      )}
+      style={appointment.unitColor ? { borderLeftColor: appointment.unitColor } : undefined}
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -172,6 +195,14 @@ export function AppointmentCard(props: AppointmentCardProps) {
               <User className="h-3 w-3" />
               {appointment.professionalName}
             </span>
+            {appointment.unitName && (
+              <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: appointment.unitColor }} />
+                {appointment.unitName}
+              </span>
+            )}
+            {appointment.roomName && <span>{appointment.roomName}</span>}
+            {appointment.procedurePrice ? <span>{formatMoney(appointment.procedurePrice)}</span> : null}
           </div>
         </div>
 

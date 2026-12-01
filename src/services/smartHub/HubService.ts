@@ -181,7 +181,22 @@ export const HubService = {
       next.slug = slug;
     }
 
-    return hubRepository.update(id, clinicId, next);
+    const updated = await hubRepository.update(id, clinicId, next);
+    const visual = payload.visual_config;
+    if (payload.primary_color || payload.secondary_color || visual?.text_color || visual?.background_color) {
+      await themeRepository.upsert(
+        clinicId,
+        id,
+        {
+          ...(payload.primary_color ? { primary_color: payload.primary_color } : {}),
+          ...(payload.secondary_color ? { secondary_color: payload.secondary_color } : {}),
+          ...(visual?.text_color ? { text_color: visual.text_color } : {}),
+          ...(visual?.background_color ? { background_color: visual.background_color } : {}),
+        },
+        userId ?? undefined
+      );
+    }
+    return updated;
   },
 
   softDelete(id: string, clinicId: string, userId?: string | null): Promise<void> {

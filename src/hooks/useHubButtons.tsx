@@ -3,7 +3,14 @@ import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { useClinic } from '@/hooks/useClinic';
 import { ButtonService } from '@/services/smartHub';
-import type { SmartHubButtonInsert, SmartHubButtonUpdate } from '@/types/smartHub';
+import type { SmartHubButton, SmartHubButtonInsert, SmartHubButtonUpdate } from '@/types/smartHub';
+
+type ButtonsPage = {
+  data: SmartHubButton[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
 
 export function useHubButtons(hubId?: string | null) {
   const { clinicId } = useClinic();
@@ -73,6 +80,37 @@ export function useHubButtons(hubId?: string | null) {
     onError: (err: Error) => toast.error(err.message || 'Erro ao remover botão.'),
   });
 
+  const reorderButtons = useMutation({
+    mutationFn: async (items: { id: string; order_index: number }[]) => {
+      if (!clinicId) throw new Error('Clínica não selecionada.');
+      return ButtonService.reorder(clinicId, items);
+    },
+    onMutate: async (items) => {
+      const key = ['smart-hub-buttons', clinicId, hubId] as const;
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<ButtonsPage>(key);
+      const rank = new Map(items.map((item) => [item.id, item.order_index]));
+      if (previous) {
+        const data = previous.data
+          .map((button) =>
+            rank.has(button.id) ? { ...button, order_index: rank.get(button.id) ?? button.order_index } : button,
+          )
+          .sort((a, b) => a.order_index - b.order_index);
+        queryClient.setQueryData(key, { ...previous, data });
+      }
+      return { previous, key };
+    },
+    onError: (err: Error, _items, context) => {
+      if (context?.previous && context.key) {
+        queryClient.setQueryData(context.key, context.previous);
+      }
+      toast.error(err.message || 'Erro ao reordenar botões.');
+    },
+    onSettled: () => {
+      invalidateRelated();
+    },
+  });
+
   return {
     buttons: query.data?.data ?? [],
     total: query.data?.total ?? 0,
@@ -80,6 +118,7 @@ export function useHubButtons(hubId?: string | null) {
     createButton,
     updateButton,
     deleteButton,
+    reorderButtons,
     refetch: query.refetch,
   };
 }

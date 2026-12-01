@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { HubPublicView, HubCaptureForm, HubBookingWizard } from '@/components/smart-hub';
 import { usePublicSmartHub } from '@/hooks/useSmartHub';
+import { publicFormPath } from '@/hooks/useHubForms';
 import {
   AnalyticsService,
   isReservedSlug,
@@ -92,6 +93,7 @@ export default function PublicSmartHub() {
 
 function PublicSmartHubContent({ slug }: { slug?: string }) {
   const { data, isLoading, error } = usePublicSmartHub(slug);
+  const navigate = useNavigate();
   const hub = data?.hub;
   const [formOpen, setFormOpen] = useState(false);
   const [formButton, setFormButton] = useState<SmartHubButton | null>(null);
@@ -144,6 +146,22 @@ function PublicSmartHubContent({ slug }: { slug?: string }) {
 
   const handleButtonClick = async (button: SmartHubButton) => {
     const action = resolveClickAction(button.click_action, button.type);
+    const customFormId = action === 'form' ? button.capture_config?.form_id : null;
+    if (customFormId && hub?.slug) {
+      if (hub.id && button.track_click !== false) {
+        AnalyticsService.trackClick(hub.id, button.id?.startsWith('hub-') ? null : button.id, {
+          target_url: `form:${customFormId}`,
+          button_title: button.title,
+          button_type: 'form',
+          click_action: 'form',
+          visual_variant: button.visual_variant || 'simple',
+          device_type:
+            window.innerWidth < 768 ? 'mobile' : window.innerWidth < 1024 ? 'tablet' : 'desktop',
+        }).catch(() => undefined);
+      }
+      navigate(`${publicFormPath(hub.slug, customFormId)}${window.location.search}`);
+      return;
+    }
     if (action === 'form') {
       openForm(button);
       return;
@@ -157,7 +175,13 @@ function PublicSmartHubContent({ slug }: { slug?: string }) {
     const capture = mergeCaptureConfig(hub?.capture_config);
     const destination =
       buildDestinationUrl(
-        action === 'whatsapp' ? 'whatsapp' : action === 'email' ? 'email' : button.type,
+        action === 'whatsapp'
+          ? 'whatsapp'
+          : action === 'email'
+            ? 'email'
+            : action === 'map'
+              ? 'map'
+              : button.type,
         button.url ||
           (action === 'whatsapp'
             ? button.capture_config?.whatsapp_phone ||

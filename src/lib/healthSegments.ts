@@ -2,6 +2,7 @@ import {
   Activity,
   Apple,
   Brain,
+  Dumbbell,
   Ear,
   FlaskConical,
   HeartPulse,
@@ -44,7 +45,8 @@ export type HealthSegmentId =
   | 'fisioterapia'
   | 'nutricao'
   | 'fonoaudiologia'
-  | 'estetica';
+  | 'estetica'
+  | 'academia';
 
 export interface HealthSegment {
   id: HealthSegmentId;
@@ -54,6 +56,10 @@ export interface HealthSegment {
   /** Usado em frases como "Gerencie os pacientes da clínica". */
   establishmentOf: string;
   service: { singular: string; plural: string };
+  /** Quem agenda (paciente, aluno…). Se omitido, usa Paciente/Pacientes. */
+  client?: { singular: string; plural: string };
+  /** Quem atende. Se omitido, usa Profissional/Profissionais. */
+  professional?: { singular: string; plural: string };
   defaultCouncil: string | null;
   specialties: string[];
   categories: string[];
@@ -361,10 +367,70 @@ export const HEALTH_SEGMENTS: HealthSegment[] = [
       { name: 'Peeling', category: 'Facial', duration_minutes: 45 },
     ],
   },
+  {
+    id: 'academia',
+    label: 'Academia / estúdio',
+    description: 'Aluguel de salas e avaliações com personal e nutricionista',
+    icon: Dumbbell,
+    establishmentOf: 'da academia',
+    service: { singular: 'Serviço', plural: 'Serviços' },
+    client: { singular: 'Aluno', plural: 'Alunos' },
+    professional: { singular: 'Profissional', plural: 'Profissionais' },
+    defaultCouncil: 'CREF',
+    specialties: [
+      'Personal Trainer',
+      'Educação Física',
+      'Nutrição esportiva',
+      'Nutricionista',
+      'Fisioterapia desportiva',
+      'Avaliação física',
+    ],
+    categories: ['Avaliação', 'Aluguel de sala', 'Acompanhamento', 'Online'],
+    templates: [
+      {
+        name: 'Aluguel de sala (1 hora)',
+        category: 'Aluguel de sala',
+        duration_minutes: 60,
+        preparation: 'O preço é por hora. No agendamento dá para reservar 1h, 2h, 4h, 5h, 8h ou o dia comercial inteiro.',
+      },
+      {
+        name: 'Aluguel de sala (30 min)',
+        category: 'Aluguel de sala',
+        duration_minutes: 30,
+      },
+      {
+        name: 'Avaliação física (personal)',
+        category: 'Avaliação',
+        duration_minutes: 60,
+        preparation: 'Roupa confortável para treino; evitar refeição pesada logo antes.',
+      },
+      {
+        name: 'Avaliação nutricional',
+        category: 'Avaliação',
+        duration_minutes: 60,
+        preparation: 'Levar exames recentes, se houver; anotar rotina alimentar dos últimos dias.',
+      },
+      {
+        name: 'Retorno / acompanhamento',
+        category: 'Acompanhamento',
+        duration_minutes: 30,
+      },
+      {
+        name: 'Avaliação online',
+        category: 'Online',
+        duration_minutes: 45,
+      },
+    ],
+  },
 ];
 
 export const DEFAULT_SEGMENT_ID: HealthSegmentId = 'multidisciplinar';
 
 export function getHealthSegment(id: string | null | undefined): HealthSegment {
-  return HEALTH_SEGMENTS.find((s) => s.id === id) ?? HEALTH_SEGMENTS[0];
+  const segment = HEALTH_SEGMENTS.find((s) => s.id === id) ?? HEALTH_SEGMENTS[0];
+  return {
+    ...segment,
+    client: segment.client ?? { singular: 'Paciente', plural: 'Pacientes' },
+    professional: segment.professional ?? { singular: 'Profissional', plural: 'Profissionais' },
+  };
 }

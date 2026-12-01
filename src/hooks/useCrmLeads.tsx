@@ -1,9 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
+import { isSupabaseConfigured, supabasePublicUrl } from '@/integrations/supabase/client';
+import { remoteDb } from '@/integrations/supabase/remoteDb';
 import { useClinic } from './useClinic';
 import { useAuth } from './useAuth';
 import { toast } from 'sonner';
 import type { CrmLead, CrmLeadInput, CrmLeadStage } from '@/types/crm';
+import type { LeadAnswer } from '@/types/forms';
 import type { LeadSource } from '@/types/agenda';
 
 type CrmLeadRow = {
@@ -25,19 +27,19 @@ type CrmLeadRow = {
   patient_id: string | null;
   appointment_id: string | null;
   lost_reason: string | null;
-  /** Preenchido quando o lead veio de uma integração (PRODUCAO_26) */
-  integration_id?: string | null;
-  external_lead_id?: string | null;
+  integration_id: string | null;
+  external_lead_id: string | null;
+  hub_id: string | null;
+  form_id: string | null;
+  form_title: string | null;
+  answers: LeadAnswer[] | null;
+  utm_source: string | null;
+  utm_campaign: string | null;
+  created_by: string | null;
   created_at: string;
   updated_at: string;
 };
 
-/**
- * Colunas lidas pelo Kanban. `source_payload` fica de fora de propósito:
- * guarda o payload bruto da integração (pode ter centenas de KB por lead) e
- * duplica dado pessoal que o app não exibe. A auditoria da origem fica em
- * `webhook_logs` e na tela de Integrações.
- */
 const LEAD_COLUMNS = [
   'id',
   'clinic_id',
@@ -59,18 +61,21 @@ const LEAD_COLUMNS = [
   'lost_reason',
   'integration_id',
   'external_lead_id',
+  'hub_id',
+  'form_id',
+  'form_title',
+  'answers',
+  'utm_source',
+  'utm_campaign',
+  'created_by',
   'created_at',
   'updated_at',
 ].join(', ');
 
-/** Sem as colunas de origem: usado quando o PRODUCAO_26 ainda não rodou. */
-const LEAD_COLUMNS_LEGACY = LEAD_COLUMNS.split(', ')
-  .filter((column) => column !== 'integration_id' && column !== 'external_lead_id')
-  .join(', ');
-
-/** 42703 = undefined_column → PRODUCAO_26 pendente no ambiente */
-function isMissingColumn(error: { code?: string } | null): boolean {
-  return error?.code === '42703';
+/** 42P01 / PGRST205: tabela ainda não criada (ATUALIZACAO_05 não executada). */
+export function isCrmNotInstalled(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  return code === '42P01' || code === 'PGRST205' || code === 'PGRST202' || code === '42883' || code === '42703';
 }
 
 function mapRow(row: CrmLeadRow, ownerName?: string | null): CrmLead {
@@ -96,6 +101,12 @@ function mapRow(row: CrmLeadRow, ownerName?: string | null): CrmLead {
     lostReason: row.lost_reason,
     integrationId: row.integration_id ?? null,
     externalLeadId: row.external_lead_id ?? null,
+    formId: row.form_id ?? null,
+    formTitle: row.form_title ?? null,
+    answers: Array.isArray(row.answers) ? row.answers : [],
+    utmSource: row.utm_source ?? null,
+    utmCampaign: row.utm_campaign ?? null,
+    automatic: !row.created_by,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -106,10 +117,7 @@ function mapRow(row: CrmLeadRow, ownerName?: string | null): CrmLead {
  * Silencioso: falha aqui não pode impedir a atualização do lead.
  */
 async function syncNameToLinkedPatient(patientId: string, name: string) {
-  const { error } = await supabase
-    .from('patients')
-    .update({ name })
-    .eq('id', patientId);
+  const { error } = await remoteDb.from('patients').update({ name }).eq('id', patientId);
   if (error) {
     console.error('Failed to sync lead name to linked patient', error);
   }
@@ -117,55 +125,27 @@ async function syncNameToLinkedPatient(patientId: string, name: string) {
 
 export function useCrmLeads() {
   const { clinicId } = useClinic();
+  const { user, profile } = useAuth();
 
   return useQuery({
     queryKey: ['crm-leads', clinicId],
+    enabled: isSupabaseConfigured && !!clinicId,
+    retry: (count, error) => !isCrmNotInstalled(error) && count < 2,
+    // Leads do formulário e da Meta aparecem sem recarregar a página.
+    refetchInterval: 30_000,
     queryFn: async () => {
-      if (!clinicId) return [] as CrmLead[];
+      const { data, error } = await remoteDb
+        .from('crm_leads')
+        .select(LEAD_COLUMNS)
+        .eq('clinic_id', clinicId)
+        .order('updated_at', { ascending: false });
+      if (error) throw error;
 
-      const load = (columns: string) =>
-        supabase
-          .from('crm_leads' as any)
-          .select(columns)
-          .eq('clinic_id', clinicId)
-          .order('updated_at', { ascending: false });
-
-      let { data, error } = await load(LEAD_COLUMNS);
-      if (error && isMissingColumn(error)) {
-        ({ data, error } = await load(LEAD_COLUMNS_LEGACY));
-      }
-
-      if (error) {
-        if (error.code === '42P01' || error.message?.includes('crm_leads')) {
-          return [] as CrmLead[];
-        }
-        throw error;
-      }
-
-      const rows = (data || []) as unknown as CrmLeadRow[];
-      const ownerIds = Array.from(
-        new Set(rows.map((r) => r.owner_user_id).filter(Boolean) as string[]),
-      );
-
-      let nameMap = new Map<string, string>();
-      if (ownerIds.length > 0) {
-        const { data: profiles } = await supabase
-          .from('profiles')
-          .select('user_id, name')
-          .in('user_id', ownerIds);
-        nameMap = new Map(
-          (profiles || []).map((p: { user_id: string; name: string | null }) => [
-            p.user_id,
-            p.name || 'Responsável',
-          ]),
-        );
-      }
-
-      return rows.map((row) =>
-        mapRow(row, row.owner_user_id ? nameMap.get(row.owner_user_id) : null),
+      const ownerName = profile?.name || user?.email || 'Responsável';
+      return ((data ?? []) as unknown as CrmLeadRow[]).map((row) =>
+        mapRow(row, row.owner_user_id ? (row.owner_user_id === user?.id ? ownerName : 'Responsável') : null),
       );
     },
-    enabled: !!clinicId,
   });
 }
 
@@ -183,8 +163,8 @@ export function useCrmLeadMutations() {
       if (!clinicId || !user?.id) throw new Error('Clínica ou usuário não identificado');
       if (!input.name?.trim()) throw new Error('Nome do lead é obrigatório');
 
-      const { data, error } = await supabase
-        .from('crm_leads' as any)
+      const { data, error } = await remoteDb
+        .from('crm_leads')
         .insert({
           clinic_id: clinicId,
           name: input.name.trim(),
@@ -202,9 +182,10 @@ export function useCrmLeadMutations() {
           owner_user_id: input.owner_user_id || user.id,
           patient_id: input.patient_id ?? null,
           lost_reason: input.lost_reason?.trim() || null,
+          // Card criado à mão: a Suri não manda a mensagem de "lead novo".
           created_by: user.id,
         })
-        .select(LEAD_COLUMNS_LEGACY)
+        .select(LEAD_COLUMNS)
         .single();
 
       if (error) throw error;
@@ -212,18 +193,20 @@ export function useCrmLeadMutations() {
     },
     onSuccess: () => {
       invalidate();
-      toast.success('Lead criado no CRM');
+      toast.success('Lead criado no Kanban');
     },
-    onError: (err: { message?: string }) => {
-      toast.error(err.message || 'Erro ao criar lead. Execute o SQL PRODUCAO_14 no Supabase.');
+    onError: (err: { message?: string; code?: string }) => {
+      toast.error(
+        isCrmNotInstalled(err)
+          ? 'Execute a ATUALIZACAO_05_KANBAN_FORMULARIOS.sql no Supabase.'
+          : err.message || 'Erro ao criar lead.',
+      );
     },
   });
 
   const updateLead = useMutation({
     mutationFn: async ({ id, ...input }: CrmLeadInput & { id: string }) => {
-      const payload: Record<string, unknown> = {
-        updated_at: new Date().toISOString(),
-      };
+      const payload: Record<string, unknown> = {};
       if (input.name != null) payload.name = input.name.trim();
       if (input.cpf !== undefined) payload.cpf = input.cpf?.trim() || null;
       if (input.phone !== undefined) payload.phone = input.phone?.trim() || null;
@@ -241,17 +224,16 @@ export function useCrmLeadMutations() {
       if (input.appointment_id !== undefined) payload.appointment_id = input.appointment_id;
       if (input.lost_reason !== undefined) payload.lost_reason = input.lost_reason?.trim() || null;
 
-      const { data, error } = await supabase
-        .from('crm_leads' as any)
+      const { data, error } = await remoteDb
+        .from('crm_leads')
         .update(payload)
         .eq('id', id)
-        .select(LEAD_COLUMNS_LEGACY)
+        .select(LEAD_COLUMNS)
         .single();
 
       if (error) throw error;
       const updated = mapRow(data as unknown as CrmLeadRow);
 
-      // Sincroniza o nome de volta para o paciente vinculado (se houver)
       if (typeof payload.name === 'string' && updated.patientId) {
         await syncNameToLinkedPatient(updated.patientId, payload.name);
       }
@@ -271,32 +253,26 @@ export function useCrmLeadMutations() {
     mutationFn: async ({ id, stage, lostReason }: { id: string; stage: CrmLeadStage; lostReason?: string }) => {
       const payload: Record<string, unknown> = {
         stage,
-        updated_at: new Date().toISOString(),
+        lost_reason: stage === 'lost' ? lostReason?.trim() || null : null,
       };
-      if (stage === 'lost') {
-        payload.lost_reason = lostReason?.trim() || null;
-      } else {
-        payload.lost_reason = null;
-      }
-
-      const { error } = await supabase
-        .from('crm_leads' as any)
-        .update(payload)
-        .eq('id', id);
-
+      const { error } = await remoteDb.from('crm_leads').update(payload).eq('id', id);
       if (error) throw error;
       return { id, stage };
     },
-    onSuccess: () => {
-      invalidate();
-      toast.success('Lead movido de etapa');
+    // Move o card na hora; se o servidor recusar, volta ao recarregar.
+    onMutate: async ({ id, stage }) => {
+      await queryClient.cancelQueries({ queryKey: ['crm-leads', clinicId] });
+      queryClient.setQueryData<CrmLead[]>(['crm-leads', clinicId], (prev) =>
+        prev?.map((lead) => (lead.id === id ? { ...lead, stage } : lead)),
+      );
     },
     onError: () => toast.error('Erro ao mover lead'),
+    onSettled: invalidate,
   });
 
   const deleteLead = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('crm_leads' as any).delete().eq('id', id);
+      const { error } = await remoteDb.from('crm_leads').delete().eq('id', id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -306,5 +282,100 @@ export function useCrmLeadMutations() {
     onError: () => toast.error('Erro ao remover lead'),
   });
 
-  return { createLead, updateLead, moveLeadStage, deleteLead };
+  /** Cria o paciente com os dados do card (respostas vão para as observações) e vincula. */
+  const convertToPatient = useMutation({
+    mutationFn: async (lead: CrmLead) => {
+      if (!clinicId) throw new Error('Clínica não identificada');
+      const answers = lead.answers.map((a) => `${a.label}: ${a.answer}`);
+      const notes = [
+        lead.interest ? `Interesse: ${lead.interest}` : null,
+        lead.formTitle ? `Formulário: ${lead.formTitle}` : null,
+        ...answers,
+        lead.notes || null,
+      ]
+        .filter(Boolean)
+        .join('\n');
+      const { data, error } = await remoteDb
+        .from('patients')
+        .insert({
+          clinic_id: clinicId,
+          name: lead.name,
+          cpf: lead.cpf || null,
+          phone: lead.phone || '',
+          email: lead.email || null,
+          clinical_notes: notes || null,
+          allergies: lead.allergies,
+          status: 'active',
+        })
+        .select('id')
+        .single();
+      if (error) throw error;
+      const patientId = (data as { id: string }).id;
+      const { error: linkError } = await remoteDb
+        .from('crm_leads')
+        .update({ patient_id: patientId })
+        .eq('id', lead.id);
+      if (linkError) throw linkError;
+      return patientId;
+    },
+    onSuccess: () => {
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ['collection', 'patients'] });
+      toast.success('Paciente cadastrado a partir do lead');
+    },
+    onError: () => toast.error('Não foi possível cadastrar o paciente'),
+  });
+
+  return { createLead, updateLead, moveLeadStage, deleteLead, convertToPatient };
+}
+
+export interface LeadInbox {
+  token: string;
+  last_received_at: string | null;
+}
+
+/** Link de recebimento de leads (Meta via Zapier/Make): .../functions/v1/leads-webhook?token=... */
+export function useLeadInbox(enabled: boolean) {
+  const { clinicId } = useClinic();
+  const queryClient = useQueryClient();
+  const queryKey = ['crm-lead-inbox', clinicId];
+
+  const query = useQuery({
+    queryKey,
+    enabled: enabled && isSupabaseConfigured && !!clinicId,
+    retry: false,
+    queryFn: async (): Promise<LeadInbox> => {
+      const { data, error } = await remoteDb.rpc('crm_lead_inbox_token', { p_clinic_id: clinicId });
+      if (error) throw error;
+      return data as LeadInbox;
+    },
+  });
+
+  const rotate = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await remoteDb.rpc('crm_lead_inbox_token', {
+        p_clinic_id: clinicId,
+        p_rotate: true,
+      });
+      if (error) throw error;
+      return data as LeadInbox;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKey, data);
+      toast.success('Link trocado. Atualize o link no Zapier/Make.');
+    },
+    onError: () => toast.error('Não foi possível trocar o link'),
+  });
+
+  const baseUrl = supabasePublicUrl.replace(/\/$/, '');
+  const url = query.data?.token && baseUrl ? `${baseUrl}/functions/v1/leads-webhook?token=${query.data.token}` : null;
+
+  return {
+    url,
+    lastReceivedAt: query.data?.last_received_at ?? null,
+    isLoading: query.isLoading,
+    notInstalled: isCrmNotInstalled(query.error),
+    error: query.error,
+    rotate,
+  };
 }

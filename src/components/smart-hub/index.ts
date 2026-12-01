@@ -23,6 +23,7 @@ export { TemplateThumbnail } from './TemplateThumbnail';
 export { FieldHelpLabel, FieldHint, TipCallout, FormSection } from './FieldHelpLabel';
 export { ButtonEditorPreview } from './ButtonEditorPreview';
 export type { ButtonEditorPreviewModel } from './ButtonEditorPreview';
+export { ButtonSortableList } from './ButtonSortableList';
 export { ContrastPairAlert } from './ContrastPairAlert';
 export { HubPublicRenderer } from './HubPublicRenderer';
 export type { PreviewDevice } from './HubPublicRenderer';

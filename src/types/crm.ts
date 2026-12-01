@@ -1,4 +1,5 @@
 import type { LeadSource } from '@/types/agenda';
+import type { LeadAnswer } from '@/types/forms';
 
 export type CrmLeadStage = 'new' | 'contact' | 'scheduled' | 'won' | 'lost';
 
@@ -26,6 +27,14 @@ export interface CrmLead {
   integrationId: string | null;
   /** Id do lead no provedor de origem */
   externalLeadId: string | null;
+  formId: string | null;
+  /** Formulário do Smart Hub ou da Meta que gerou o card */
+  formTitle: string | null;
+  answers: LeadAnswer[];
+  utmSource: string | null;
+  utmCampaign: string | null;
+  /** Chegou sozinho (formulário/Meta); false = criado à mão no Kanban */
+  automatic: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -70,13 +79,13 @@ export const CRM_STAGES: {
   {
     id: 'scheduled',
     label: 'Agendado',
-    description: 'Consulta marcada na agenda',
+    description: 'Horário marcado na agenda',
     tone: 'bg-violet-50 border-violet-200',
   },
   {
     id: 'won',
     label: 'Fechado',
-    description: 'Converteu em paciente/tratamento',
+    description: 'Virou cliente',
     tone: 'bg-emerald-50 border-emerald-200',
   },
   {

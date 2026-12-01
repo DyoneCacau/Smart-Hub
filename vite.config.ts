@@ -7,6 +7,8 @@ export default defineConfig(() => ({
   server: {
     host: "::",
     port: 8080,
+    // Link temporário de teste (cloudflared tunnel --url http://localhost:8080).
+    allowedHosts: [".trycloudflare.com"],
     hmr: {
       overlay: false,
     },

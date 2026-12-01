@@ -49,6 +49,7 @@ export function buildDestinationUrl(
       if (/youtube\.com|youtu\.be/i.test(value)) return ensureHttp(value);
       return `https://youtube.com/${value}`;
     case 'map':
+      return buildMapDestination(value);
     case 'site':
     case 'link':
     case 'appointment':
@@ -59,8 +60,25 @@ export function buildDestinationUrl(
   }
 }
 
+/** Link do Maps, geo: ou endereço em texto → abre o app/site do mapa. */
+export function buildMapDestination(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return trimmed;
+  if (/^geo:/i.test(trimmed)) return trimmed;
+  if (/maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.|google\.[^/]+\/maps|apple\.com\/maps|waze\.com/i.test(trimmed)) {
+    return ensureHttp(trimmed);
+  }
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(trimmed)}`;
+}
+
 function ensureHttp(value: string): string {
-  if (/^https?:\/\//i.test(value) || value.startsWith('mailto:') || value.startsWith('tel:')) {
+  if (
+    /^https?:\/\//i.test(value) ||
+    value.startsWith('mailto:') ||
+    value.startsWith('tel:') ||
+    value.startsWith('geo:')
+  ) {
     return value;
   }
   return `https://${value}`;

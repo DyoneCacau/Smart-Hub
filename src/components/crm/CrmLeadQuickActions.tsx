@@ -29,7 +29,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { supabase } from '@/integrations/supabase/client';
+import { useQueryClient } from '@tanstack/react-query';
+import { format } from 'date-fns';
+import { remoteDb } from '@/integrations/supabase/remoteDb';
 import { CRM_STAGES, type CrmLead, type CrmLeadStage } from '@/types/crm';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -59,7 +61,8 @@ function buildWhatsAppUrl(
   }
   // Remove qualquer {token} restante não permitido
   text = text.replace(/\{[a-z_]+\}/gi, '');
-  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+  const full = phone.length <= 11 ? `55${phone}` : phone;
+  return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
 }
 
 interface CrmLeadQuickActionsProps {
@@ -93,23 +96,24 @@ export function CrmLeadQuickActions({
   const [moveTo, setMoveTo] = useState<string>('keep');
   const [saving, setSaving] = useState(false);
 
-  const logActivity = async (
-    activityType: string,
-    description: string,
-    resultValue?: string | null,
-    metadata?: Record<string, unknown>
-  ) => {
-    const { error } = await supabase.rpc('add_crm_lead_activity' as never, {
-      p_lead_id: lead.id,
-      p_activity_type: activityType,
-      p_description: description,
-      p_result: resultValue ?? null,
-      p_origin: 'crm',
-      p_metadata: metadata || {},
-    } as never);
-    if (error && error.code !== 'PGRST202' && error.code !== '42883') {
-      console.error(error);
-    }
+  const queryClient = useQueryClient();
+
+  /** Histórico de contatos fica nas observações do card, com data e resultado. */
+  const appendToNotes = async (line: string) => {
+    const { data: current, error: readError } = await remoteDb
+      .from('crm_leads')
+      .select('notes')
+      .eq('id', lead.id)
+      .single();
+    if (readError) throw readError;
+    const previous = ((current as { notes: string | null } | null)?.notes || '').trim();
+    const stamp = format(new Date(), 'dd/MM HH:mm');
+    const { error } = await remoteDb
+      .from('crm_leads')
+      .update({ notes: [previous, `[${stamp}] ${line}`].filter(Boolean).join('\n') })
+      .eq('id', lead.id);
+    if (error) throw error;
+    await queryClient.invalidateQueries({ queryKey: ['crm-leads'] });
   };
 
   const openWhatsApp = async (e: React.MouseEvent) => {
@@ -127,21 +131,17 @@ export function CrmLeadQuickActions({
       origem: lead.leadSource || '',
     });
     window.open(url, '_blank', 'noopener,noreferrer');
-    await logActivity('whatsapp_opened', `WhatsApp aberto para ${lead.name}`, null, {
-      phone,
-    });
     toast.success('WhatsApp aberto. Registre o contato após o atendimento.');
   };
 
-  const callPhone = async (e: React.MouseEvent) => {
+  const callPhone = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
     if (!phone) return;
     window.location.href = `tel:${phone}`;
-    await logActivity('call_started', `Ligação iniciada para ${lead.name}`);
   };
 
-  const sendEmail = async (e: React.MouseEvent) => {
+  const sendEmail = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
     if (!lead.email) {
@@ -149,23 +149,16 @@ export function CrmLeadQuickActions({
       return;
     }
     window.location.href = `mailto:${lead.email}`;
-    await logActivity('email_opened', `E-mail aberto para ${lead.name}`);
   };
 
   const saveContact = async () => {
     setSaving(true);
     try {
-      await logActivity(
-        'contact_registered',
-        notes.trim() || 'Contato registrado',
-        result,
-        { move_to: moveTo }
-      );
+      const resultLabel = CONTACT_RESULTS.find((r) => r.id === result)?.label ?? 'Contato';
+      await appendToNotes(notes.trim() ? `${resultLabel}: ${notes.trim()}` : resultLabel);
 
       if (moveTo !== 'keep' && onMoved) {
         onMoved(moveTo as CrmLeadStage);
-      } else if (moveTo === 'mapped' && afterContactStage && onMoved) {
-        onMoved(afterContactStage);
       }
 
       toast.success('Contato registrado.');
@@ -237,6 +230,7 @@ export function CrmLeadQuickActions({
           {canEdit && (
             <DropdownMenuItem
               onClick={() => {
+                setMoveTo(lead.stage === 'new' && afterContactStage ? afterContactStage : 'keep');
                 setContactOpen(true);
               }}
             >
@@ -295,13 +289,7 @@ export function CrmLeadQuickActions({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="keep">Manter na etapa atual</SelectItem>
-                  {afterContactStage && (
-                    <SelectItem value={afterContactStage}>
-                      Mover para etapa de contato (
-                      {CRM_STAGES.find((s) => s.id === afterContactStage)?.label})
-                    </SelectItem>
-                  )}
-                  {CRM_STAGES.map((s) => (
+                  {CRM_STAGES.filter((s) => s.id !== lead.stage).map((s) => (
                     <SelectItem key={s.id} value={s.id}>
                       Mover para {s.label}
                     </SelectItem>

@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  DoorOpen,
   Loader2,
   UserRound,
 } from 'lucide-react';
@@ -45,6 +46,9 @@ import type {
   BookingCatalogProfessional,
   BookingSlot,
 } from '@/services/smartHub/BookingService';
+import { bookingChargeAmount, buildRoomHourSlots, formatMoney, groupConsecutiveHours } from '@/lib/roomRental';
+import { pixCopiaECola } from '@/lib/pixBrCode';
+import { PixCharge } from '@/components/smart-hub/PixCharge';
 import { cn } from '@/lib/utils';
 
 type WizardStep =
@@ -106,6 +110,20 @@ export function HubBookingWizard({
 }: HubBookingWizardProps) {
   const bookingOn = isPublicBookingEnabled(hub);
   const capture = useMemo(() => mergeCaptureConfig(hub.capture_config), [hub.capture_config]);
+  const roomMode = hub.visual_config?.booking_pick === 'room';
+  const configuredRooms = useMemo(
+    () => (hub.visual_config?.booking_rooms ?? []).filter((room) => room.id && room.name),
+    [hub.visual_config?.booking_rooms]
+  );
+  const roomUnits = useMemo(() => {
+    const units: { name: string; color?: string }[] = [];
+    for (const room of configuredRooms) {
+      const name = room.unit_name || '';
+      if (!name || units.some((unit) => unit.name === name)) continue;
+      units.push({ name, color: room.unit_color });
+    }
+    return units;
+  }, [configuredRooms]);
 
   const [step, setStep] = useState<WizardStep>(bookingOn ? 'procedure' : 'disabled');
   const [procedures, setProcedures] = useState<BookingCatalogProcedure[]>([]);
@@ -113,8 +131,11 @@ export function HubBookingWizard({
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [procedure, setProcedure] = useState<BookingCatalogProcedure | null>(null);
   const [professional, setProfessional] = useState<BookingCatalogProfessional | null>(null);
+  const [selectedRoom, setSelectedRoom] = useState<{ id: string; name: string } | null>(null);
+  const [bookingUnit, setBookingUnit] = useState('');
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<BookingSlot | null>(null);
+  const [selectedSlots, setSelectedSlots] = useState<BookingSlot[]>([]);
   const [windowFrom, setWindowFrom] = useState(todayYmdLocal());
   const [slots, setSlots] = useState<BookingSlot[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -126,6 +147,9 @@ export function HubBookingWizard({
   const [cpf, setCpf] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [insurance, setInsurance] = useState('');
+  const [profession, setProfession] = useState<'nutricao' | 'personal' | ''>('');
+  const [crn, setCrn] = useState('');
+  const [cref, setCref] = useState('');
   const [notes, setNotes] = useState('');
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
 
@@ -145,6 +169,27 @@ export function HubBookingWizard({
     return addDaysYmd(today, BOOKING_MAX_WINDOW_DAYS - BOOKING_INITIAL_WINDOW_DAYS);
   }, []);
 
+  const roomQuote = useMemo(() => {
+    if (!roomMode) return 0;
+    const room = (hub.visual_config?.booking_rooms || []).find((item) => item.id === selectedRoom?.id);
+    return bookingChargeAmount({
+      mode: hub.visual_config?.booking_charge,
+      hourPrice: hub.visual_config?.booking_hour_price,
+      roomHourPrice: room?.hour_price,
+      fixedPrice: hub.visual_config?.booking_fixed_price,
+      minutes: selectedSlots.length * 60,
+    });
+  }, [roomMode, hub.visual_config, selectedRoom?.id, selectedSlots.length]);
+  const pixPayload = useMemo(() => {
+    if (!roomMode) return null;
+    return pixCopiaECola({
+      key: hub.visual_config?.booking_pix_key || '',
+      merchantName: hub.title,
+      merchantCity: hub.contact_address || undefined,
+      amount: roomQuote,
+    });
+  }, [roomMode, hub.visual_config?.booking_pix_key, hub.title, hub.contact_address, roomQuote]);
+
   const daysWithSlots = useMemo(() => groupSlotsByDate(slots), [slots]);
   const slotsForSelectedDate = useMemo(() => {
     if (!selectedDate) return [];
@@ -152,14 +197,17 @@ export function HubBookingWizard({
   }, [daysWithSlots, selectedDate]);
 
   const resetFlow = useCallback(() => {
-    setStep(bookingOn ? 'procedure' : 'disabled');
+    setStep(bookingOn ? (roomMode ? 'professional' : 'procedure') : 'disabled');
     setProcedures([]);
     setCatalogLoading(false);
     setCatalogError(null);
     setProcedure(null);
     setProfessional(null);
+    setSelectedRoom(null);
+    setBookingUnit('');
     setSelectedDate(null);
     setSelectedSlot(null);
+    setSelectedSlots([]);
     setWindowFrom(todayYmdLocal());
     setSlots([]);
     setSlotsLoading(false);
@@ -170,6 +218,9 @@ export function HubBookingWizard({
     setCpf('');
     setBirthDate('');
     setInsurance('');
+    setProfession('');
+    setCrn('');
+    setCref('');
     setNotes('');
     setPrivacyAccepted(false);
     setFieldError(null);
@@ -177,7 +228,7 @@ export function HubBookingWizard({
     setSubmitting(false);
     idempotencyRef.current = null;
     startedRef.current = false;
-  }, [bookingOn]);
+  }, [bookingOn, roomMode]);
 
   useEffect(() => {
     if (!open) return;
@@ -206,19 +257,27 @@ export function HubBookingWizard({
         setCatalogError(result.error || BOOKING_PUBLIC_ERROR_MESSAGES.server_error);
         return;
       }
-      setProcedures(result.procedures || []);
+      const list = result.procedures || [];
+      setProcedures(list);
+      if (roomMode && list.length === 1) {
+        setProcedure(list[0]);
+        setStep((current) => (current === 'procedure' ? 'professional' : current));
+      } else if (roomMode && list.length > 1) {
+        setStep('procedure');
+      }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [open, bookingOn, hub.id, hub.slug, button?.id]);
+  }, [open, bookingOn, roomMode, hub.id, hub.slug, button?.id]);
 
   const clearAvailability = useCallback(() => {
     setSlots([]);
     setSlotsError(null);
     setSelectedDate(null);
     setSelectedSlot(null);
+    setSelectedSlots([]);
     idempotencyRef.current = null;
   }, []);
 
@@ -248,10 +307,56 @@ export function HubBookingWizard({
     [hub.slug]
   );
 
+  const loadRoomAvailability = useCallback(
+    async (roomId: string, from: string, to: string) => {
+      setSlotsLoading(true);
+      setSlotsError(null);
+      const result = await BookingService.getRoomAvailability({
+        slug: hub.slug,
+        room_id: roomId,
+        from_date: from,
+        to_date: to,
+      });
+      setSlotsLoading(false);
+      if (!result.ok) {
+        if (result.code === 'booking_disabled') {
+          setStep('disabled');
+          return;
+        }
+        if (result.code === 'sql_missing') {
+          setSlots(buildRoomHourSlots(from, to, hub.visual_config?.booking_hours));
+          return;
+        }
+        setSlots([]);
+        setSlotsError(result.error || BOOKING_PUBLIC_ERROR_MESSAGES.server_error);
+        return;
+      }
+      setSlots(result.slots || []);
+    },
+    [hub.slug, hub.visual_config?.booking_hours]
+  );
+
   useEffect(() => {
-    if (!open || step !== 'slots' || !procedure || !professional) return;
+    if (!open || step !== 'slots' || !procedure) return;
+    if (roomMode) {
+      if (!selectedRoom) return;
+      void loadRoomAvailability(selectedRoom.id, windowFrom, windowTo);
+      return;
+    }
+    if (!professional) return;
     void loadAvailability(procedure.id, professional.id, windowFrom, windowTo);
-  }, [open, step, procedure, professional, windowFrom, windowTo, loadAvailability]);
+  }, [
+    open,
+    step,
+    procedure,
+    professional,
+    selectedRoom,
+    roomMode,
+    windowFrom,
+    windowTo,
+    loadAvailability,
+    loadRoomAvailability,
+  ]);
 
   useEffect(() => {
     if (open) return;
@@ -269,6 +374,7 @@ export function HubBookingWizard({
     setConfirmError(null);
     if (step === 'professional') {
       setProfessional(null);
+      setSelectedRoom(null);
       clearAvailability();
       setStep('procedure');
       return;
@@ -290,6 +396,7 @@ export function HubBookingWizard({
   const selectProcedure = (item: BookingCatalogProcedure) => {
     setProcedure(item);
     setProfessional(null);
+    setSelectedRoom(null);
     clearAvailability();
     setWindowFrom(todayYmdLocal());
     trackBooking(hub.id, button?.id, 'procedure_selected', {
@@ -300,6 +407,7 @@ export function HubBookingWizard({
 
   const selectProfessional = (item: BookingCatalogProfessional) => {
     setProfessional(item);
+    setSelectedRoom(null);
     clearAvailability();
     setWindowFrom(todayYmdLocal());
     trackBooking(hub.id, button?.id, 'professional_selected', {
@@ -308,9 +416,39 @@ export function HubBookingWizard({
     setStep('slots');
   };
 
+  const selectRoom = (item: { id: string; name: string }) => {
+    setSelectedRoom(item);
+    setProfessional(null);
+    clearAvailability();
+    setWindowFrom(todayYmdLocal());
+    trackBooking(hub.id, button?.id, 'room_selected', { room_name: item.name });
+    setStep('slots');
+  };
+
+  const toggleRoomHour = (slot: BookingSlot) => {
+    setSelectedDate(slot.date);
+    setSelectedSlots((current) => {
+      const sameDay = current.filter((item) => item.date === slot.date);
+      const exists = sameDay.some((item) => item.start_time === slot.start_time);
+      const next = exists
+        ? sameDay.filter((item) => item.start_time !== slot.start_time)
+        : [...sameDay, slot];
+      return next.sort((a, b) => a.start_time.localeCompare(b.start_time));
+    });
+    idempotencyRef.current = null;
+  };
+
+  const reservedHoursLabel = (slotsToShow: BookingSlot[]) => {
+    if (slotsToShow.length === 0) return '—';
+    return groupConsecutiveHours(slotsToShow.map((slot) => slot.start_time))
+      .map((range) => formatBookingTimeRange(range.start, range.end))
+      .join(', ');
+  };
+
   const selectDate = (date: string) => {
     setSelectedDate(date);
     setSelectedSlot(null);
+    if (roomMode) setSelectedSlots([]);
     idempotencyRef.current = null;
   };
 
@@ -325,25 +463,31 @@ export function HubBookingWizard({
   };
 
   const validatePatient = (): boolean => {
-    if (name.trim().split(/\s+/).length < 2) {
-      setFieldError('Informe seu nome completo.');
+    if (name.trim().split(/\s+/).filter(Boolean).length < 2) {
+      setFieldError(roomMode ? 'Informe nome e sobrenome.' : 'Informe seu nome completo.');
       return false;
     }
     if (!isPhoneVisuallyValid(phone)) {
       setFieldError('Informe um telefone válido com DDD.');
       return false;
     }
-    if (!isValidCPF(cpf)) {
-      setFieldError('Informe um CPF válido.');
+    if (roomMode && profession !== 'nutricao' && profession !== 'personal') {
+      setFieldError('Selecione a profissão.');
       return false;
     }
-    if (!birthDate || birthDate > todayYmdLocal() || birthDate < '1900-01-01') {
-      setFieldError('Informe uma data de nascimento válida.');
-      return false;
-    }
-    if (email.trim() && !EMAIL_PATTERN.test(email.trim())) {
-      setFieldError('Informe um e-mail válido ou deixe em branco.');
-      return false;
+    if (!roomMode) {
+      if (!isValidCPF(cpf)) {
+        setFieldError('Informe um CPF válido.');
+        return false;
+      }
+      if (!birthDate || birthDate > todayYmdLocal() || birthDate < '1900-01-01') {
+        setFieldError('Informe uma data de nascimento válida.');
+        return false;
+      }
+      if (email.trim() && !EMAIL_PATTERN.test(email.trim())) {
+        setFieldError('Informe um e-mail válido ou deixe em branco.');
+        return false;
+      }
     }
     if (!privacyAccepted) {
       setFieldError('Aceite a política de privacidade para continuar.');
@@ -356,6 +500,58 @@ export function HubBookingWizard({
   const submitConfirm = async () => {
     if (preview) {
       setConfirmError('Prévia: o agendamento real não é enviado.');
+      return;
+    }
+    if (roomMode) {
+      if (!procedure || !selectedRoom || selectedSlots.length === 0) return;
+      if (!privacyAccepted) {
+        setConfirmError(BOOKING_PUBLIC_ERROR_MESSAGES.privacy_required);
+        return;
+      }
+      if (!idempotencyRef.current) idempotencyRef.current = createIdempotencyKey();
+      setSubmitting(true);
+      setConfirmError(null);
+      const result = await BookingService.reserveRoom({
+        slug: hub.slug,
+        procedure_id: procedure.id,
+        room_id: selectedRoom.id,
+        date: selectedSlots[0].date,
+        start_times: selectedSlots.map((slot) => slot.start_time),
+        idempotency_key: idempotencyRef.current,
+        privacy_accepted: true,
+        notes: notes.trim() || undefined,
+        profession: profession === 'nutricao' || profession === 'personal' ? profession : undefined,
+        crn: profession === 'nutricao' ? crn.trim() || undefined : undefined,
+        cref: profession === 'personal' ? cref.trim() || undefined : undefined,
+        patient: {
+          name: name.trim(),
+          phone: digitsOnlyPhone(phone),
+          email: email.trim() || undefined,
+          cpf,
+          birth_date: birthDate,
+          insurance: insurance.trim() || undefined,
+        },
+      });
+      setSubmitting(false);
+      if (!result.ok) {
+        trackBooking(hub.id, button?.id, 'booking_failed', { code: result.code });
+        if (result.code === 'booking_disabled') {
+          setStep('disabled');
+          return;
+        }
+        if (result.code === 'room_taken' || result.code === 'slot_taken') {
+          setConfirmError(BOOKING_PUBLIC_ERROR_MESSAGES.room_taken);
+          setSelectedSlots([]);
+          idempotencyRef.current = null;
+          setStep('slots');
+          void loadRoomAvailability(selectedRoom.id, windowFrom, windowTo);
+          return;
+        }
+        setConfirmError(result.error || BOOKING_PUBLIC_ERROR_MESSAGES.server_error);
+        return;
+      }
+      trackBooking(hub.id, button?.id, 'booking_confirmed');
+      setStep('done');
       return;
     }
     if (!procedure || !professional || !selectedSlot) return;
@@ -414,21 +610,24 @@ export function HubBookingWizard({
 
   const stepTitle: Record<WizardStep, string> = {
     procedure: 'Escolha o procedimento',
-    professional: 'Escolha o profissional',
-    slots: 'Escolha data e horário',
-    patient: 'Dados do paciente',
+    professional: roomMode ? (roomUnits.length > 1 ? 'Escolha a unidade e a sala' : 'Escolha a sala') : 'Escolha o profissional',
+    slots: roomMode ? 'Escolha os horários' : 'Escolha data e horário',
+    patient: roomMode ? 'Quem está reservando' : 'Dados do paciente',
     review: 'Revise e confirme',
     done: 'Agendamento confirmado',
     disabled: 'Agendamento indisponível',
   };
 
+  const roomFirst = roomMode && procedures.length <= 1;
+  const flowSteps = roomFirst ? FLOW_STEPS.filter((item) => item !== 'procedure') : FLOW_STEPS;
+
   const canGoBack =
-    step === 'professional' ||
+    (step === 'professional' && !roomFirst) ||
     step === 'slots' ||
     step === 'patient' ||
     step === 'review';
 
-  const stepIndex = FLOW_STEPS.indexOf(step);
+  const stepIndex = flowSteps.indexOf(step);
   const showSummary = Boolean(procedure) && stepIndex > 0;
 
   return (
@@ -468,7 +667,7 @@ export function HubBookingWizard({
           {stepIndex >= 0 ? (
             <div className="mt-4 space-y-1.5" aria-hidden>
               <div className="flex gap-1">
-                {FLOW_STEPS.map((s, i) => (
+                {flowSteps.map((s, i) => (
                   <span
                     key={s}
                     className={cn(
@@ -479,7 +678,7 @@ export function HubBookingWizard({
                 ))}
               </div>
               <p className="text-xs text-muted-foreground">
-                Etapa {stepIndex + 1} de {FLOW_STEPS.length}
+                Etapa {stepIndex + 1} de {flowSteps.length}
               </p>
             </div>
           ) : null}
@@ -491,16 +690,22 @@ export function HubBookingWizard({
               <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
               {procedure.name}
             </span>
-            {professional && stepIndex > 1 ? (
+            {(roomMode ? selectedRoom : professional) && stepIndex > 1 ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1">
-                <UserRound className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-                {professional.name}
+                {roomMode ? (
+                  <DoorOpen className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                ) : (
+                  <UserRound className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                )}
+                {roomMode ? selectedRoom?.name : professional?.name}
               </span>
             ) : null}
-            {selectedSlot && stepIndex > 2 ? (
+            {(roomMode ? selectedSlots.length > 0 : selectedSlot) && stepIndex > 2 ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1">
                 <CalendarDays className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-                {formatBookingDateLabel(selectedSlot.date)} · {selectedSlot.start_time}
+                {roomMode
+                  ? `${formatBookingDateLabel(selectedSlots[0].date)} · ${reservedHoursLabel(selectedSlots)}`
+                  : `${formatBookingDateLabel(selectedSlot!.date)} · ${selectedSlot!.start_time}`}
               </span>
             ) : null}
           </div>
@@ -556,7 +761,63 @@ export function HubBookingWizard({
 
           {step === 'professional' ? (
             <div className="space-y-3" role="list">
-              {(procedure?.professionals || []).length === 0 ? (
+              {roomMode ? (
+                configuredRooms.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Nenhuma sala foi cadastrada nesta academia. Em Configurações, crie a unidade, informe
+                    as salas e atualize esta página.
+                  </p>
+                ) : (
+                  <>
+                    {roomUnits.length > 1 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {roomUnits.map((unit) => (
+                          <Button
+                            key={unit.name}
+                            type="button"
+                            size="sm"
+                            variant={(bookingUnit || roomUnits[0].name) === unit.name ? 'default' : 'outline'}
+                            onClick={() => setBookingUnit(unit.name)}
+                          >
+                            <span
+                              className="mr-2 h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: unit.color || '#0F766E' }}
+                            />
+                            {unit.name}
+                          </Button>
+                        ))}
+                      </div>
+                    ) : null}
+                    {configuredRooms
+                      .filter((item) => {
+                        if (roomUnits.length < 2) return true;
+                        const current = bookingUnit || roomUnits[0]?.name;
+                        return (item.unit_name || '') === current;
+                      })
+                      .map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="listitem"
+                          className="flex w-full items-center gap-2 rounded-xl border bg-background p-4 text-left font-medium transition hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          onClick={() => selectRoom(item)}
+                        >
+                          {item.unit_color ? (
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.unit_color }} />
+                          ) : null}
+                          <span>
+                            {item.name}
+                            {roomUnits.length < 2 && item.unit_name ? (
+                              <span className="mt-0.5 block text-sm font-normal text-muted-foreground">
+                                {item.unit_name}
+                              </span>
+                            ) : null}
+                          </span>
+                        </button>
+                      ))}
+                  </>
+                )
+              ) : (procedure?.professionals || []).length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   Nenhum profissional está disponível para este procedimento no momento.
                 </p>
@@ -590,6 +851,7 @@ export function HubBookingWizard({
                     setWindowFrom(prev < todayYmdLocal() ? todayYmdLocal() : prev);
                     setSelectedDate(null);
                     setSelectedSlot(null);
+                    setSelectedSlots([]);
                     idempotencyRef.current = null;
                   }}
                   aria-label="Período anterior"
@@ -610,6 +872,7 @@ export function HubBookingWizard({
                     setWindowFrom(next > maxFrom ? maxFrom : next);
                     setSelectedDate(null);
                     setSelectedSlot(null);
+                    setSelectedSlots([]);
                     idempotencyRef.current = null;
                   }}
                   aria-label="Próximo período"
@@ -659,32 +922,43 @@ export function HubBookingWizard({
                   </div>
 
                   {selectedDate ? (
+                    <div className="space-y-2">
+                      {roomMode ? (
+                        <p className="text-sm text-muted-foreground">
+                          Pode marcar vários horários. 15:00, 16:00 e 17:00 viram um bloco até 18:00.
+                        </p>
+                      ) : null}
                     <div
                       className="grid grid-cols-2 gap-2 sm:grid-cols-3"
                       role="list"
                       aria-label={`Horários em ${formatBookingDateLabel(selectedDate)}`}
                     >
                       {slotsForSelectedDate.map((slot) => {
-                        const active =
-                          selectedSlot?.date === slot.date &&
-                          selectedSlot?.start_time === slot.start_time;
+                        const active = roomMode
+                          ? selectedSlots.some(
+                              (item) => item.date === slot.date && item.start_time === slot.start_time
+                            )
+                          : selectedSlot?.date === slot.date &&
+                            selectedSlot?.start_time === slot.start_time;
                         return (
                           <button
                             key={`${slot.date}-${slot.start_time}`}
                             type="button"
                             role="listitem"
+                            aria-pressed={active}
                             className={cn(
                               'min-h-12 rounded-lg border px-2 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                               active
                                 ? 'border-primary bg-primary text-primary-foreground'
                                 : 'bg-background hover:border-primary'
                             )}
-                            onClick={() => selectSlot(slot)}
+                            onClick={() => (roomMode ? toggleRoomHour(slot) : selectSlot(slot))}
                           >
                             {slot.start_time}
                           </button>
                         );
                       })}
+                    </div>
                     </div>
                   ) : (
                     <p className="text-sm text-muted-foreground">Selecione uma data.</p>
@@ -701,7 +975,7 @@ export function HubBookingWizard({
               <Button
                 type="button"
                 className="h-12 w-full"
-                disabled={!selectedSlot}
+                disabled={roomMode ? selectedSlots.length === 0 : !selectedSlot}
                 onClick={() => {
                   setConfirmError(null);
                   setStep('patient');
@@ -721,21 +995,102 @@ export function HubBookingWizard({
               }}
             >
               <p className="text-sm text-muted-foreground">
-                Preencha para concluir o agendamento e o seu cadastro na clínica.
+                {roomMode
+                  ? 'Escolha a profissão. Nutrição pede o CRN e Personal pede o CREF. O número pode ficar em branco.'
+                  : 'Preencha para concluir o agendamento e o seu cadastro na clínica.'}
               </p>
               <div className="space-y-2">
-                <Label htmlFor="booking-name">Nome completo</Label>
+                <Label htmlFor="booking-name">
+                  {roomMode ? 'Nome e sobrenome' : 'Nome completo'}
+                </Label>
                 <Input
                   id="booking-name"
                   name="name"
                   autoComplete="name"
                   maxLength={120}
+                  placeholder={roomMode ? 'Maria Silva' : undefined}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="h-11"
                   required
                 />
               </div>
+              {roomMode ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="booking-phone">Telefone</Label>
+                    <Input
+                      id="booking-phone"
+                      name="tel"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      placeholder="(11) 99999-9999"
+                      value={phone}
+                      onChange={(e) => setPhone(formatPhoneMaskBr(e.target.value))}
+                      className="h-11"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label>Profissão</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        variant={profession === 'nutricao' ? 'default' : 'outline'}
+                        className="h-11"
+                        onClick={() => {
+                          setProfession('nutricao');
+                          setCref('');
+                        }}
+                      >
+                        Nutrição
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={profession === 'personal' ? 'default' : 'outline'}
+                        className="h-11"
+                        onClick={() => {
+                          setProfession('personal');
+                          setCrn('');
+                        }}
+                      >
+                        Personal
+                      </Button>
+                    </div>
+                  </div>
+                  {profession === 'nutricao' ? (
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="booking-crn">CRN (opcional)</Label>
+                      <Input
+                        id="booking-crn"
+                        name="crn"
+                        maxLength={40}
+                        placeholder="Número do CRN"
+                        value={crn}
+                        onChange={(e) => setCrn(e.target.value)}
+                        className="h-11"
+                      />
+                    </div>
+                  ) : null}
+                  {profession === 'personal' ? (
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="booking-cref">CREF (opcional)</Label>
+                      <Input
+                        id="booking-cref"
+                        name="cref"
+                        maxLength={40}
+                        placeholder="Número do CREF"
+                        value={cref}
+                        onChange={(e) => setCref(e.target.value)}
+                        className="h-11"
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {!roomMode ? (
+              <>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="booking-phone">Telefone / WhatsApp</Label>
@@ -815,6 +1170,8 @@ export function HubBookingWizard({
                   rows={3}
                 />
               </div>
+              </>
+              ) : null}
               <div className="flex items-start gap-3 rounded-lg border p-3">
                 <Checkbox
                   id="booking-privacy"
@@ -823,8 +1180,13 @@ export function HubBookingWizard({
                   className="mt-1"
                 />
                 <Label htmlFor="booking-privacy" className="text-sm font-normal leading-snug">
-                  {capture.privacy_text ||
-                    'Autorizo o uso dos meus dados para contato e atendimento pela clínica.'}
+                  {roomMode &&
+                  (!capture.privacy_text ||
+                    capture.privacy_text ===
+                      'Autorizo o uso dos meus dados para contato e atendimento pela clínica.')
+                    ? 'Autorizo o uso dos meus dados para contato pela academia.'
+                    : capture.privacy_text ||
+                      'Autorizo o uso dos meus dados para contato e atendimento pela clínica.'}
                   {capture.privacy_url ? (
                     <>
                       {' '}
@@ -846,7 +1208,7 @@ export function HubBookingWizard({
                 </p>
               ) : null}
               <Button type="submit" className="h-12 w-full">
-                Revisar agendamento
+                {roomMode ? 'Revisar reserva' : 'Revisar agendamento'}
               </Button>
             </form>
           ) : null}
@@ -861,27 +1223,41 @@ export function HubBookingWizard({
                     <dd className="font-medium">{procedure?.name}</dd>
                   </div>
                   <div>
-                    <dt className="text-muted-foreground">Profissional</dt>
-                    <dd className="font-medium">{professional?.name}</dd>
+                    <dt className="text-muted-foreground">{roomMode ? 'Sala' : 'Profissional'}</dt>
+                    <dd className="font-medium">{roomMode ? selectedRoom?.name : professional?.name}</dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Data</dt>
                     <dd className="font-medium first-letter:uppercase">
-                      {selectedSlot ? formatBookingDateLabel(selectedSlot.date) : '—'}
+                      {roomMode
+                        ? selectedSlots[0]
+                          ? formatBookingDateLabel(selectedSlots[0].date)
+                          : '—'
+                        : selectedSlot
+                          ? formatBookingDateLabel(selectedSlot.date)
+                          : '—'}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Horário</dt>
                     <dd className="font-medium">
-                      {selectedSlot
-                        ? formatBookingTimeRange(selectedSlot.start_time, selectedSlot.end_time)
-                        : '—'}
+                      {roomMode
+                        ? reservedHoursLabel(selectedSlots)
+                        : selectedSlot
+                          ? formatBookingTimeRange(selectedSlot.start_time, selectedSlot.end_time)
+                          : '—'}
                     </dd>
                   </div>
+                  {roomMode && roomQuote > 0 ? (
+                    <div className="col-span-2">
+                      <dt className="text-muted-foreground">Valor</dt>
+                      <dd className="font-medium">{formatMoney(roomQuote)} · pendente</dd>
+                    </div>
+                  ) : null}
                 </dl>
               </section>
               <section className="space-y-3 rounded-xl border p-4">
-                <h3 className="text-sm font-semibold">Paciente</h3>
+                <h3 className="text-sm font-semibold">{roomMode ? 'Profissional' : 'Paciente'}</h3>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                   <div className="col-span-2">
                     <dt className="text-muted-foreground">Nome</dt>
@@ -891,18 +1267,39 @@ export function HubBookingWizard({
                     <dt className="text-muted-foreground">Telefone</dt>
                     <dd className="font-medium">{phone}</dd>
                   </div>
-                  <div>
-                    <dt className="text-muted-foreground">CPF</dt>
-                    <dd className="font-medium">{cpf}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Nascimento</dt>
-                    <dd className="font-medium">{formatBirthDate(birthDate)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Convênio</dt>
-                    <dd className="font-medium">{insurance.trim() || 'Particular'}</dd>
-                  </div>
+                  {roomMode ? (
+                    <>
+                      <div>
+                        <dt className="text-muted-foreground">Profissão</dt>
+                        <dd className="font-medium">
+                          {profession === 'nutricao' ? 'Nutrição' : 'Personal'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">
+                          {profession === 'nutricao' ? 'CRN' : 'CREF'}
+                        </dt>
+                        <dd className="font-medium">
+                          {(profession === 'nutricao' ? crn : cref).trim() || '—'}
+                        </dd>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <dt className="text-muted-foreground">CPF</dt>
+                        <dd className="font-medium">{cpf}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Nascimento</dt>
+                        <dd className="font-medium">{formatBirthDate(birthDate)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Convênio</dt>
+                        <dd className="font-medium">{insurance.trim() || 'Particular'}</dd>
+                      </div>
+                    </>
+                  )}
                   {email.trim() ? (
                     <div className="col-span-2">
                       <dt className="text-muted-foreground">E-mail</dt>
@@ -911,6 +1308,23 @@ export function HubBookingWizard({
                   ) : null}
                 </dl>
               </section>
+              {roomMode && roomQuote > 0 ? (
+                <div className="space-y-3 rounded-xl border p-4 text-sm">
+                  {pixPayload ? (
+                    <>
+                      <p>
+                        Pague este Pix para a academia. A reserva entra pendente e a academia dá a baixa
+                        quando o valor cair na conta.
+                      </p>
+                      <PixCharge payload={pixPayload} amount={roomQuote} />
+                    </>
+                  ) : (
+                    <p>
+                      A reserva entra pendente. A academia combina o pagamento e dá a baixa na agenda.
+                    </p>
+                  )}
+                </div>
+              ) : null}
               {confirmError ? (
                 <p className="text-sm text-destructive" role="alert">
                   {confirmError}
@@ -951,28 +1365,52 @@ export function HubBookingWizard({
                   <dd className="font-medium">{procedure?.name}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Profissional</dt>
-                  <dd className="font-medium">{professional?.name}</dd>
+                  <dt className="text-muted-foreground">{roomMode ? 'Sala' : 'Profissional'}</dt>
+                  <dd className="font-medium">{roomMode ? selectedRoom?.name : professional?.name}</dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Data</dt>
                   <dd className="font-medium first-letter:uppercase">
-                    {selectedSlot ? formatBookingDateLabel(selectedSlot.date) : '—'}
+                    {roomMode
+                      ? selectedSlots[0]
+                        ? formatBookingDateLabel(selectedSlots[0].date)
+                        : '—'
+                      : selectedSlot
+                        ? formatBookingDateLabel(selectedSlot.date)
+                        : '—'}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Horário</dt>
                   <dd className="font-medium">
-                    {selectedSlot
-                      ? formatBookingTimeRange(selectedSlot.start_time, selectedSlot.end_time)
-                      : '—'}
+                    {roomMode
+                      ? reservedHoursLabel(selectedSlots)
+                      : selectedSlot
+                        ? formatBookingTimeRange(selectedSlot.start_time, selectedSlot.end_time)
+                        : '—'}
                   </dd>
                 </div>
                 <div className="col-span-2">
-                  <dt className="text-muted-foreground">Clínica</dt>
+                  <dt className="text-muted-foreground">{roomMode ? 'Academia' : 'Clínica'}</dt>
                   <dd className="font-medium">{hub.title}</dd>
                 </div>
+                {roomMode && roomQuote > 0 ? (
+                  <div className="col-span-2">
+                    <dt className="text-muted-foreground">Pagamento</dt>
+                    <dd className="font-medium">{formatMoney(roomQuote)} · pendente</dd>
+                  </div>
+                ) : null}
               </dl>
+              {roomMode ? (
+                <div className="space-y-3 rounded-xl border p-4 text-sm">
+                  <p>
+                    {pixPayload
+                      ? 'A reserva ficou pendente. Se ainda não pagou, use o Pix abaixo. A academia dá a baixa quando o valor cair na conta.'
+                      : 'A reserva ficou pendente para a academia. Ela dá baixa quando receber, deixa fiado ou cobra no mês.'}
+                  </p>
+                  {pixPayload ? <PixCharge payload={pixPayload} amount={roomQuote} /> : null}
+                </div>
+              ) : null}
               <Button type="button" className="h-12 w-full" onClick={() => handleClose(false)}>
                 Voltar ao Smart Hub
               </Button>

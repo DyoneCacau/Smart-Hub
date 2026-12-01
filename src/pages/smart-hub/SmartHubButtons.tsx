@@ -1,7 +1,20 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarCheck, Check, Info, Pencil, Plus, Trash2, X } from 'lucide-react';
+import {
+  CalendarCheck,
+  Check,
+  ClipboardList,
+  Info,
+  Link2,
+  MapPin,
+  MessageCircle,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import {
   SmartHubLayout,
@@ -10,6 +23,7 @@ import {
   FieldHelpLabel,
   FieldHint,
   ButtonEditorPreview,
+  ButtonSortableList,
   ContrastPairAlert,
   ButtonIconPicker,
 } from '@/components/smart-hub';
@@ -17,13 +31,16 @@ import { BUTTON_FIELD_HELP } from '@/components/smart-hub/buttonEditorCopy';
 import { isPublicBookingEnabled } from '@/components/smart-hub/buttonIntentOptions';
 import { useSmartHub } from '@/hooks/useSmartHub';
 import { useHubButtons } from '@/hooks/useHubButtons';
+import { useHubForms } from '@/hooks/useHubForms';
 import { useClinic } from '@/hooks/useClinic';
 import { useAuth } from '@/hooks/useAuth';
+import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
   DialogContent,
@@ -43,15 +60,70 @@ import { AssetService, fetchBookingReadiness } from '@/services/smartHub';
 import {
   SMART_HUB_VARIANT_LABELS,
   type SmartHubButton,
+  type SmartHubButtonType,
   type SmartHubButtonVisualVariant,
+  type SmartHubClickAction,
 } from '@/types/smartHub';
 import { cn } from '@/lib/utils';
 
 const VARIANT_KEYS = Object.keys(SMART_HUB_VARIANT_LABELS) as SmartHubButtonVisualVariant[];
 
-const BOOKING_BUTTON_TYPE = 'appointment' as const;
-const BOOKING_CLICK_ACTION = 'booking' as const;
-const DEFAULT_BOOKING_TITLE = 'Agendar online';
+type ButtonAction = 'booking' | 'form' | 'whatsapp' | 'location' | 'link';
+
+const ACTIONS: Record<
+  ButtonAction,
+  {
+    label: string;
+    hint: string;
+    type: SmartHubButtonType;
+    clickAction: SmartHubClickAction;
+    defaultTitle: string;
+    icon: LucideIcon;
+  }
+> = {
+  booking: {
+    label: 'Agendamento online',
+    hint: 'O visitante escolhe procedimento, profissional e horário livre na sua agenda.',
+    type: 'appointment',
+    clickAction: 'booking',
+    defaultTitle: 'Agendar online',
+    icon: CalendarCheck,
+  },
+  form: {
+    label: 'Formulário (vai para o Kanban)',
+    hint: 'Abre um formulário seu; as respostas viram um card no Kanban de leads.',
+    type: 'form',
+    clickAction: 'form',
+    defaultTitle: 'Quero uma avaliação',
+    icon: ClipboardList,
+  },
+  whatsapp: {
+    label: 'WhatsApp',
+    hint: 'Abre uma conversa no WhatsApp com a mensagem que você definir.',
+    type: 'whatsapp',
+    clickAction: 'whatsapp',
+    defaultTitle: 'Falar no WhatsApp',
+    icon: MessageCircle,
+  },
+  location: {
+    label: 'Localização / mapa',
+    hint: 'Abre o Google Maps com o endereço ou o link do mapa da clínica.',
+    type: 'map',
+    clickAction: 'map',
+    defaultTitle: 'Como chegar',
+    icon: MapPin,
+  },
+  link: {
+    label: 'Link externo',
+    hint: 'Abre qualquer endereço (site, Instagram, cardápio de serviços…).',
+    type: 'link',
+    clickAction: 'link',
+    defaultTitle: 'Conheça nosso site',
+    icon: Link2,
+  },
+};
+
+const ACTION_KEYS = Object.keys(ACTIONS) as ButtonAction[];
 
 /** Onde o dono resolve cada requisito do checklist de agendamento. */
 const READINESS_LINKS: Record<string, { to: string; label: string }> = {
@@ -73,12 +145,25 @@ function storagePathFromPublicUrl(url: string | null | undefined): string | null
   }
 }
 
-function isBookingButton(btn: SmartHubButton): boolean {
-  return btn.click_action === BOOKING_CLICK_ACTION;
+/** null = botão antigo de outro tipo, que precisa ser reconfigurado. */
+function buttonAction(btn: SmartHubButton): ButtonAction | null {
+  if (btn.click_action === 'booking') return 'booking';
+  if (btn.click_action === 'form' && btn.capture_config?.form_id) return 'form';
+  if (btn.click_action === 'whatsapp' || (btn.type === 'whatsapp' && btn.click_action === 'auto')) {
+    return 'whatsapp';
+  }
+  if (btn.click_action === 'map' || btn.type === 'map') return 'location';
+  if (btn.click_action === 'link' && btn.url) return 'link';
+  return null;
 }
 
 const emptyForm = {
-  title: DEFAULT_BOOKING_TITLE,
+  action: 'booking' as ButtonAction,
+  form_id: '',
+  url: '',
+  whatsapp_phone: '',
+  whatsapp_message: '',
+  title: ACTIONS.booking.defaultTitle,
   subtitle: '',
   visual_variant: 'simple' as SmartHubButtonVisualVariant,
   icon: 'calendar',
@@ -97,8 +182,16 @@ export default function SmartHubButtons() {
   const { clinicId } = useClinic();
   const { user } = useAuth();
   const { hub, isLoading, updateHub } = useSmartHub();
-  const { buttons, isLoading: loadingButtons, createButton, updateButton, deleteButton } =
-    useHubButtons(hub?.id);
+  const {
+    buttons,
+    isLoading: loadingButtons,
+    createButton,
+    updateButton,
+    deleteButton,
+    reorderButtons,
+  } = useHubButtons(hub?.id);
+  const { forms, notInstalled: formsNotInstalled } = useHubForms();
+  const { confirmWithPassword, passwordGate } = usePasswordGate();
   const bookingEnabled = isPublicBookingEnabled(hub);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<SmartHubButton | null>(null);
@@ -106,13 +199,14 @@ export default function SmartHubButtons() {
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const readinessQuery = useQuery({
-    queryKey: ['smart-hub-booking-readiness', clinicId],
+    queryKey: ['smart-hub-booking-readiness', clinicId, hub?.visual_config?.booking_pick],
     enabled: Boolean(clinicId && hub),
     queryFn: () =>
       fetchBookingReadiness({
         clinicId: clinicId as string,
         hasSmartHubModule: true,
         hasAgendaModule: true,
+        skipProfessional: hub?.visual_config?.booking_pick === 'room',
       }),
   });
   const readiness = readinessQuery.data;
@@ -135,9 +229,21 @@ export default function SmartHubButtons() {
     setOpen(true);
   };
 
-  const openEdit = (btn: SmartHubButton) => {
+  const openEdit = async (btn: SmartHubButton) => {
+    const ok = await confirmWithPassword({
+      title: 'Editar botão',
+      description: `Para editar "${btn.title}", confirme com a senha da sua conta.`,
+      confirmLabel: 'Continuar',
+    });
+    if (!ok) return;
+    const action = buttonAction(btn) ?? 'booking';
     setEditing(btn);
     setForm({
+      action,
+      form_id: btn.capture_config?.form_id || '',
+      url: action === 'link' || action === 'location' ? btn.url || '' : '',
+      whatsapp_phone: action === 'whatsapp' ? btn.url || btn.capture_config?.whatsapp_phone || '' : '',
+      whatsapp_message: btn.whatsapp_message || '',
       title: btn.title,
       subtitle: btn.subtitle || '',
       visual_variant: (btn.visual_variant as SmartHubButtonVisualVariant) || 'simple',
@@ -153,26 +259,77 @@ export default function SmartHubButtons() {
     setOpen(true);
   };
 
+  const handleDeleteButton = async (btn: SmartHubButton) => {
+    const ok = await confirmWithPassword({
+      title: 'Remover botão',
+      description: `Para remover "${btn.title}", confirme com a senha da sua conta.`,
+      confirmLabel: 'Remover',
+    });
+    if (!ok) return;
+    deleteButton.mutate(btn.id);
+  };
+
+  const changeAction = (action: ButtonAction) => {
+    setForm((f) => {
+      const titleIsDefault = ACTION_KEYS.some((key) => ACTIONS[key].defaultTitle === f.title.trim()) || !f.title.trim();
+      return {
+        ...f,
+        action,
+        title: titleIsDefault ? ACTIONS[action].defaultTitle : f.title,
+        form_id: action === 'form' && !f.form_id && forms.length ? forms[0].id : f.form_id,
+      };
+    });
+  };
+
   const save = async () => {
     if (!form.title.trim()) {
       toast.error('Informe o título do botão.');
       return;
     }
+    const linkUrl = form.url.trim();
+    if (form.action === 'form' && !forms.some((f) => f.id === form.form_id)) {
+      toast.error('Escolha qual formulário o botão vai abrir.');
+      return;
+    }
+    if (form.action === 'link' && !/^https?:\/\/\S+\.\S+/i.test(linkUrl)) {
+      toast.error('Informe o link completo, começando com https://');
+      return;
+    }
+    if (form.action === 'location' && !linkUrl) {
+      toast.error('Informe o endereço ou o link do Google Maps.');
+      return;
+    }
+    const phoneDigits = form.whatsapp_phone.replace(/\D/g, '');
+    if (form.action === 'whatsapp' && phoneDigits && (phoneDigits.length < 10 || phoneDigits.length > 13)) {
+      toast.error('Informe o WhatsApp com DDD, ou deixe em branco para usar o número do Smart Hub.');
+      return;
+    }
 
+    const action = ACTIONS[form.action];
     const payload = {
       title: form.title.trim(),
       subtitle: form.subtitle.trim() || null,
-      type: BOOKING_BUTTON_TYPE,
-      click_action: BOOKING_CLICK_ACTION,
-      url: null,
-      whatsapp_message: null,
-      capture_config: {},
+      type: action.type,
+      click_action: action.clickAction,
+      url:
+        form.action === 'link' || form.action === 'location'
+          ? linkUrl
+          : form.action === 'whatsapp'
+            ? phoneDigits || null
+            : null,
+      whatsapp_message: form.action === 'whatsapp' ? form.whatsapp_message.trim() || null : null,
+      capture_config:
+        form.action === 'form'
+          ? { form_id: form.form_id }
+          : form.action === 'link' || form.action === 'location'
+            ? { open_in_new_tab: true }
+            : {},
       visual_variant: form.visual_variant,
       icon: form.icon || null,
       image: form.image || null,
       image_alt: form.image_alt || null,
       visible: form.visible,
-      order_index: Number(form.order_index) || 0,
+      order_index: editing ? Number(form.order_index) || 0 : buttons.length,
       track_click: form.track_click,
       background_color: form.background_color || null,
       text_color: form.text_color || null,
@@ -235,11 +392,11 @@ export default function SmartHubButtons() {
   const previewModel = {
     title: form.title,
     subtitle: form.subtitle,
-    type: BOOKING_BUTTON_TYPE,
-    click_action: BOOKING_CLICK_ACTION,
+    type: ACTIONS[form.action].type,
+    click_action: ACTIONS[form.action].clickAction,
     visual_variant: form.visual_variant,
-    url: '',
-    whatsapp_message: '',
+    url: form.action === 'link' ? form.url : '',
+    whatsapp_message: form.action === 'whatsapp' ? form.whatsapp_message : '',
     icon: form.icon,
     image: form.image,
     image_alt: form.image_alt,
@@ -316,7 +473,46 @@ export default function SmartHubButtons() {
 
   const formFields = (
     <div className="space-y-5">
-      {!bookingEnabled ? (
+      {editing && !buttonAction(editing) ? (
+        <Alert>
+          <Info className="h-4 w-4" />
+          <AlertTitle>Escolha o que este botão faz</AlertTitle>
+          <AlertDescription>
+            Este botão foi criado com um tipo antigo. Escolha abaixo a ação e salve para atualizar.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium">O que acontece ao clicar</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {ACTION_KEYS.map((key) => {
+            const item = ACTIONS[key];
+            const Icon = item.icon;
+            const selected = form.action === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => changeAction(key)}
+                className={cn(
+                  'flex items-start gap-3 rounded-lg border p-3 text-left transition-colors',
+                  selected ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/50'
+                )}
+                aria-pressed={selected}
+              >
+                <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', selected ? 'text-primary' : 'text-muted-foreground')} />
+                <span className="space-y-0.5">
+                  <span className="block text-sm font-medium">{item.label}</span>
+                  <span className="block text-xs text-muted-foreground">{item.hint}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {form.action === 'booking' && !bookingEnabled ? (
         <Alert>
           <Info className="h-4 w-4" />
           <AlertTitle>Agendamento online desativado</AlertTitle>
@@ -326,15 +522,114 @@ export default function SmartHubButtons() {
           </AlertDescription>
         </Alert>
       ) : null}
-      {editing && !isBookingButton(editing) ? (
-        <Alert>
-          <Info className="h-4 w-4" />
-          <AlertTitle>Este botão será convertido</AlertTitle>
-          <AlertDescription>
-            No momento os botões abrem apenas o agendamento online. Ao salvar, este botão passa a
-            abrir o agendamento.
-          </AlertDescription>
-        </Alert>
+
+      {form.action === 'form' ? (
+        <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+          <p className="text-sm font-medium">Qual formulário abrir</p>
+          {formsNotInstalled ? (
+            <p className="text-sm text-muted-foreground">
+              Execute a ATUALIZACAO_05_KANBAN_FORMULARIOS.sql no Supabase para usar formulários.
+            </p>
+          ) : forms.length ? (
+            <>
+              <Select value={form.form_id} onValueChange={(v) => setForm((f) => ({ ...f, form_id: v }))}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Escolha um formulário" />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {forms.map((f) => (
+                    <SelectItem key={f.id} value={f.id}>
+                      {f.title}
+                      {f.is_active ? '' : ' (desativado)'}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldHint>
+                Quem responder entra como card no{' '}
+                <Link to="/kanban" className="underline">
+                  Kanban de leads
+                </Link>
+                . As perguntas você edita na aba{' '}
+                <Link to="/smart-hub/formularios" className="underline">
+                  Formulários
+                </Link>
+                .
+              </FieldHint>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Você ainda não tem formulários.{' '}
+              <Link to="/smart-hub/formularios" className="font-medium text-primary underline">
+                Crie um na aba Formulários
+              </Link>{' '}
+              e volte aqui para escolher.
+            </p>
+          )}
+        </div>
+      ) : null}
+
+      {form.action === 'whatsapp' ? (
+        <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
+          <div className="space-y-2">
+            <label htmlFor="btn-wa-phone" className="text-sm font-medium">
+              Número do WhatsApp (opcional)
+            </label>
+            <Input
+              id="btn-wa-phone"
+              inputMode="tel"
+              value={form.whatsapp_phone}
+              onChange={(e) => setForm((f) => ({ ...f, whatsapp_phone: e.target.value }))}
+              placeholder={hub?.whatsapp_number || '(11) 99999-9999'}
+            />
+            <FieldHint>Em branco usa o WhatsApp cadastrado no Smart Hub.</FieldHint>
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="btn-wa-msg" className="text-sm font-medium">
+              Mensagem que já vem escrita
+            </label>
+            <Textarea
+              id="btn-wa-msg"
+              rows={2}
+              value={form.whatsapp_message}
+              onChange={(e) => setForm((f) => ({ ...f, whatsapp_message: e.target.value }))}
+              placeholder="Olá! Vim pelo site e quero mais informações."
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {form.action === 'location' ? (
+        <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+          <label htmlFor="btn-map" className="text-sm font-medium">
+            Endereço ou link do mapa
+          </label>
+          <Input
+            id="btn-map"
+            value={form.url}
+            onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))}
+            placeholder="Rua Exemplo, 100 — São Paulo ou https://maps.google.com/…"
+          />
+          <FieldHint>
+            Pode colar o link do Google Maps / Waze ou só o endereço em texto. No celular abre o app de
+            mapas.
+          </FieldHint>
+        </div>
+      ) : null}
+
+      {form.action === 'link' ? (
+        <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+          <label htmlFor="btn-url" className="text-sm font-medium">
+            Endereço do link
+          </label>
+          <Input
+            id="btn-url"
+            type="url"
+            value={form.url}
+            onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))}
+            placeholder="https://..."
+          />
+        </div>
       ) : null}
 
       <div className="space-y-2">
@@ -446,29 +741,24 @@ export default function SmartHubButtons() {
       </div>
 
       <div className="grid gap-4 rounded-lg border px-3 py-3 sm:grid-cols-2">
-        <div className="space-y-2">
-          <FieldHelpLabel htmlFor="btn-order" label="Ordem" help={BUTTON_FIELD_HELP.order_index} />
-          <Input
-            id="btn-order"
-            type="number"
-            value={form.order_index}
-            onChange={(e) => setForm((f) => ({ ...f, order_index: Number(e.target.value) || 0 }))}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2 sm:pt-6">
+        <div className="flex items-center justify-between gap-2">
           <FieldHelpLabel label="Visível" help={BUTTON_FIELD_HELP.visible} />
           <Switch
             checked={form.visible}
             onCheckedChange={(v) => setForm((f) => ({ ...f, visible: v }))}
           />
         </div>
-        <div className="flex items-center justify-between gap-2 sm:col-span-2">
+        <div className="flex items-center justify-between gap-2">
           <FieldHelpLabel label="Rastrear cliques" help={BUTTON_FIELD_HELP.track_click} />
           <Switch
             checked={form.track_click}
             onCheckedChange={(v) => setForm((f) => ({ ...f, track_click: v }))}
           />
         </div>
+        <p className="text-xs text-muted-foreground sm:col-span-2">
+          Para mudar a ordem na página pública, arraste o botão pela alça na lista (não precisa
+          salvar aqui).
+        </p>
       </div>
     </div>
   );
@@ -476,7 +766,7 @@ export default function SmartHubButtons() {
   return (
     <SmartHubLayout
       title="Botões"
-      description="Botões de agendamento online da sua página pública."
+      description="Botões da página pública. Arraste pela alça para mudar a ordem."
       actions={
         hub ? (
           <Button onClick={openCreate}>
@@ -498,71 +788,90 @@ export default function SmartHubButtons() {
         <div className="space-y-6">
           {bookingCard}
 
-          <div className="space-y-3">
-            {buttons.map((btn) => (
-              <div
-                key={btn.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4"
+          {buttons.length ? (
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground">
+                Segure a alça à esquerda e arraste para reordenar. No celular, use as setas do
+                teclado com o foco na alça.
+              </p>
+              <ButtonSortableList
+                buttons={buttons}
+                disabled={reorderButtons.isPending}
+                onReorder={(items) => reorderButtons.mutate(items)}
               >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  {btn.image ? (
-                    <img
-                      src={btn.image}
-                      alt={btn.image_alt || btn.title}
-                      className="h-12 w-12 shrink-0 rounded-md border object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border bg-muted text-muted-foreground">
-                      <CalendarCheck className="h-5 w-5" />
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="font-medium">{btn.title}</p>
-                    {btn.subtitle ? (
-                      <p className="truncate text-sm text-muted-foreground">{btn.subtitle}</p>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {isBookingButton(btn) ? (
-                    <Badge variant="outline">Agendamento online</Badge>
-                  ) : (
-                    <Badge variant="secondary" title="Edite e salve para converter em agendamento online">
-                      Outro tipo — edite para converter
-                    </Badge>
-                  )}
-                  <Badge variant={btn.visible ? 'default' : 'secondary'}>
-                    {btn.visible ? 'Visível' : 'Oculto'}
-                  </Badge>
-                  <Button variant="ghost" size="icon" onClick={() => openEdit(btn)} aria-label="Editar">
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Remover"
-                    onClick={() => {
-                      if (confirm('Remover este botão?')) deleteButton.mutate(btn.id);
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-            {!buttons.length && (
-              <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-                <p className="font-medium text-foreground">Nenhum botão ainda</p>
-                <p className="mt-1 text-sm">
-                  Crie um botão de agendamento para os visitantes marcarem horário pela sua página.
-                </p>
-                <Button className="mt-4" onClick={openCreate}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Criar botão de agendamento
-                </Button>
-              </div>
-            )}
-          </div>
+                {(btn) => {
+                  const action = buttonAction(btn);
+                  const ActionIcon = action ? ACTIONS[action].icon : Info;
+                  const linkedForm =
+                    action === 'form' ? forms.find((f) => f.id === btn.capture_config?.form_id) : null;
+                  return (
+                    <>
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        {btn.image ? (
+                          <img
+                            src={btn.image}
+                            alt={btn.image_alt || btn.title}
+                            className="h-12 w-12 shrink-0 rounded-md border object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border bg-muted text-muted-foreground">
+                            <ActionIcon className="h-5 w-5" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-medium">{btn.title}</p>
+                          {linkedForm ? (
+                            <p className="truncate text-sm text-muted-foreground">Abre: {linkedForm.title}</p>
+                          ) : btn.subtitle ? (
+                            <p className="truncate text-sm text-muted-foreground">{btn.subtitle}</p>
+                          ) : null}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {action ? (
+                          <Badge variant="outline">{ACTIONS[action].label}</Badge>
+                        ) : (
+                          <Badge variant="secondary" title="Edite e escolha o que o botão faz">
+                            Tipo antigo — edite para ajustar
+                          </Badge>
+                        )}
+                        <Badge variant={btn.visible ? 'default' : 'secondary'}>
+                          {btn.visible ? 'Visível' : 'Oculto'}
+                        </Badge>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => void openEdit(btn)}
+                          aria-label="Editar"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Remover"
+                          onClick={() => void handleDeleteButton(btn)}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </>
+                  );
+                }}
+              </ButtonSortableList>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
+              <p className="font-medium text-foreground">Nenhum botão ainda</p>
+              <p className="mt-1 text-sm">
+                Crie botões para agendar online, abrir formulário, WhatsApp, localização ou um link.
+              </p>
+              <Button className="mt-4" onClick={openCreate}>
+                <Plus className="mr-2 h-4 w-4" />
+                Criar botão
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -574,10 +883,8 @@ export default function SmartHubButtons() {
           )}
         >
           <DialogHeader className="shrink-0 space-y-1 border-b px-4 py-3 text-left sm:px-5 sm:py-4">
-            <DialogTitle>{editing ? 'Editar botão de agendamento' : 'Novo botão de agendamento'}</DialogTitle>
-            <DialogDescription>
-              O botão abre o agendamento online com procedimentos, profissionais e horários livres.
-            </DialogDescription>
+            <DialogTitle>{editing ? 'Editar botão' : 'Novo botão'}</DialogTitle>
+            <DialogDescription>{ACTIONS[form.action].hint}</DialogDescription>
           </DialogHeader>
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
@@ -602,6 +909,7 @@ export default function SmartHubButtons() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {passwordGate}
     </SmartHubLayout>
   );
 }

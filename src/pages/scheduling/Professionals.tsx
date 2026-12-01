@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { professionalRegistration, useAppointments, useProfessionals } from '@/hooks/useScheduling';
 import { cn } from '@/lib/utils';
 import type { Professional, ProfessionalInput } from '@/types/scheduling';
@@ -43,6 +44,9 @@ export default function Professionals() {
   const { professionals, createProfessional, updateProfessional, removeProfessional } = useProfessionals();
   const { appointments } = useAppointments();
   const { segment } = useClinicSettings();
+  const { confirmWithPassword, passwordGate } = usePasswordGate();
+  const proSingular = segment.professional?.singular ?? 'Profissional';
+  const proPlural = segment.professional?.plural ?? 'Profissionais';
   const [search, setSearch] = useState('');
   const [specialtyFilter, setSpecialtyFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -103,18 +107,32 @@ export default function Professionals() {
     setSelected(null);
   };
 
-  const handleDelete = (professional: Professional) => {
+  const handleDelete = async (professional: Professional) => {
     const linked = appointments.filter((a) => a.professionalId === professional.id).length;
     if (linked > 0) {
-      toast.error(`Este profissional tem ${linked} agendamento(s). Desative em vez de excluir.`);
+      toast.error(`Este ${proSingular.toLowerCase()} tem ${linked} agendamento(s). Desative em vez de excluir.`);
       return;
     }
+    const ok = await confirmWithPassword({
+      title: `Excluir ${proSingular.toLowerCase()}`,
+      description: `Para excluir ${professional.name}, confirme com a senha da sua conta.`,
+      confirmLabel: 'Excluir',
+    });
+    if (!ok) return;
     removeProfessional(professional.id);
-    toast.success('Profissional excluído');
+    toast.success(`${proSingular} excluído`);
     setSelected(null);
   };
 
-  const openForm = (professional: Professional | null) => {
+  const openForm = async (professional: Professional | null) => {
+    if (professional) {
+      const ok = await confirmWithPassword({
+        title: `Editar ${proSingular.toLowerCase()}`,
+        description: `Para editar ${professional.name}, confirme com a senha da sua conta.`,
+        confirmLabel: 'Continuar',
+      });
+      if (!ok) return;
+    }
     setEditing(professional);
     setSelected(null);
     setFormOpen(true);
@@ -122,12 +140,12 @@ export default function Professionals() {
 
   return (
     <AppLayout
-      title="Profissionais"
-      description={`Gerencie os profissionais ${segment.establishmentOf}`}
+      title={proPlural}
+      description={`Gerencie os ${proPlural.toLowerCase()} ${segment.establishmentOf}`}
       actions={
-        <Button onClick={() => openForm(null)}>
+        <Button onClick={() => void openForm(null)}>
           <Plus className="mr-2 h-4 w-4" />
-          Novo profissional
+          Novo {proSingular.toLowerCase()}
         </Button>
       }
     >
@@ -294,7 +312,7 @@ export default function Professionals() {
             <Button
               variant="ghost"
               className="text-destructive hover:text-destructive"
-              onClick={() => selected && handleDelete(selected)}
+              onClick={() => selected && void handleDelete(selected)}
             >
               <Trash2 className="mr-2 h-4 w-4" />
               Excluir
@@ -303,7 +321,7 @@ export default function Professionals() {
               <Button variant="outline" onClick={() => selected && handleToggleStatus(selected)}>
                 {selected?.is_active ? 'Desativar' : 'Ativar'}
               </Button>
-              <Button onClick={() => selected && openForm(selected)}>
+              <Button onClick={() => selected && void openForm(selected)}>
                 <Edit className="mr-2 h-4 w-4" />
                 Editar
               </Button>
@@ -313,6 +331,7 @@ export default function Professionals() {
       </Dialog>
 
       <ProfessionalFormDialog open={formOpen} onOpenChange={setFormOpen} professional={editing} onSave={handleSave} />
+      {passwordGate}
     </AppLayout>
   );
 }

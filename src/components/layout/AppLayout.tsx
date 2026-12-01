@@ -2,14 +2,18 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   CalendarDays,
   ClipboardList,
+  KanbanSquare,
   LogOut,
   MessageCircle,
   Settings,
+  ShieldCheck,
   Sparkles,
   Stethoscope,
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { AccessNotice } from '@/components/layout/AccessNotice';
+import { useAccessStatus } from '@/hooks/useAccessStatus';
 import { useAuth } from '@/hooks/useAuth';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { isSupabaseConfigured } from '@/integrations/supabase/client';
@@ -41,14 +45,17 @@ function AccountFooter() {
 function Sidebar() {
   const location = useLocation();
   const { segment, establishmentName } = useClinicSettings();
+  const { isSuperAdmin } = useAccessStatus();
 
   const mainNav = [
+    ...(isSuperAdmin ? [{ label: 'Superadmin', path: '/admin', icon: ShieldCheck }] : []),
     { label: 'Agenda', path: '/agenda', icon: CalendarDays },
-    { label: 'Pacientes', path: '/pacientes', icon: Users },
-    { label: 'Profissionais', path: '/profissionais', icon: Stethoscope },
+    { label: segment.client?.plural ?? 'Pacientes', path: '/pacientes', icon: Users },
+    { label: segment.professional?.plural ?? 'Profissionais', path: '/profissionais', icon: Stethoscope },
     { label: segment.service.plural, path: '/procedimentos', icon: ClipboardList },
+    { label: 'Kanban de leads', path: '/kanban', icon: KanbanSquare },
     { label: 'Smart Hub', path: '/smart-hub', icon: Sparkles },
-    { label: 'WhatsApp', path: '/whatsapp', icon: MessageCircle },
+    { label: 'Conectar API Oficial', path: '/whatsapp', icon: MessageCircle },
     { label: 'Configurações', path: '/configuracoes', icon: Settings },
   ];
 
@@ -103,6 +110,7 @@ export function AppLayout({ children, title, description, actions, topNav }: App
     <div className="min-h-screen sm:flex">
       <Sidebar />
       <div className="min-w-0 flex-1">
+        <AccessNotice />
         {topNav}
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6">
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">

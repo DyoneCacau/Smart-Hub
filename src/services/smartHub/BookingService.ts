@@ -23,6 +23,9 @@ export const BOOKING_PUBLIC_ERROR_MESSAGES: Record<string, string> = {
   server_error: 'Não foi possível concluir o agendamento. Tente novamente.',
   catalog_empty: 'Nenhum procedimento ou profissional disponível para agendamento.',
   hub_not_found: 'Hub não encontrado.',
+  room_not_found: 'Esta sala não está mais disponível.',
+  room_taken: 'Este horário acabou de ser reservado. Escolha outro horário.',
+  sql_missing: 'A reserva de sala ainda não foi ativada. Avise a academia.',
 };
 
 export interface BookingSlot {
@@ -88,6 +91,21 @@ export interface BookingConfirmInput {
   };
 }
 
+export interface BookingRoomReserveInput {
+  slug: string;
+  procedure_id: string;
+  room_id: string;
+  date: string;
+  start_times: string[];
+  idempotency_key: string;
+  privacy_accepted: boolean;
+  notes?: string;
+  profession?: 'nutricao' | 'personal';
+  crn?: string;
+  cref?: string;
+  patient: BookingConfirmInput['patient'];
+}
+
 export interface BookingConfirmResult {
   ok: boolean;
   success?: boolean;
@@ -146,6 +164,10 @@ async function callBookingRpc(
 
 function isBookingFailure(value: Record<string, unknown> | BookingFailure): value is BookingFailure {
   return value.ok === false;
+}
+
+function missingRoomSql(message: string): boolean {
+  return /schema cache|could not find the function|PGRST202|smart_hub_room_/i.test(message);
 }
 
 /** Datas YYYY-MM-DD em UTC calendar (janela de availability). */
@@ -330,5 +352,90 @@ export const BookingService = {
       duplicate_patient: payload.duplicate_patient === true,
       slot: payload.slot as BookingConfirmResult['slot'],
     };
+  },
+
+  async getRoomAvailability(input: {
+    slug: string;
+    room_id: string;
+    from_date: string;
+    to_date: string;
+  }): Promise<BookingAvailabilityResult> {
+    if (!isSupabaseConfigured) return { ok: true, slots: [] };
+    try {
+      const { data, error } = await remoteDb.rpc('smart_hub_room_availability', {
+        p_slug: input.slug,
+        p_room_id: input.room_id,
+        p_from_date: input.from_date,
+        p_to_date: input.to_date,
+      });
+      if (error) {
+        return missingRoomSql(error.message)
+          ? bookingFailure('sql_missing')
+          : /fetch|network/i.test(error.message)
+            ? bookingFailure('network_error')
+            : bookingFailure('server_error');
+      }
+      const payload = isRecord(data) ? data : {};
+      if (payload.ok === false) {
+        const code = typeof payload.code === 'string' ? payload.code : 'server_error';
+        return bookingFailure(code);
+      }
+      return {
+        ok: true,
+        slots: Array.isArray(payload.slots) ? (payload.slots as BookingSlot[]) : [],
+      };
+    } catch (err) {
+      return err instanceof TypeError ? bookingFailure('network_error') : bookingFailure('server_error');
+    }
+  },
+
+  async reserveRoom(input: BookingRoomReserveInput): Promise<BookingConfirmResult> {
+    if (!isSupabaseConfigured) return bookingFailure('sql_missing');
+    try {
+      const { data, error } = await remoteDb.rpc('smart_hub_room_reserve', {
+        p_payload: {
+          slug: input.slug,
+          procedure_id: input.procedure_id,
+          room_id: input.room_id,
+          date: input.date,
+          start_times: input.start_times,
+          idempotency_key: input.idempotency_key,
+          privacy_accepted: input.privacy_accepted === true,
+          notes: input.notes?.trim() || undefined,
+          profession: input.profession,
+          crn: input.crn?.trim() || undefined,
+          cref: input.cref?.trim() || undefined,
+          patient: {
+            name: input.patient.name.trim(),
+            phone: digitsOnlyPhone(input.patient.phone) || input.patient.phone.trim(),
+            email: input.patient.email?.trim() || undefined,
+            cpf: input.patient.cpf?.replace(/\D/g, '') || undefined,
+            birth_date: input.patient.birth_date || undefined,
+            insurance: input.patient.insurance?.trim() || undefined,
+          },
+        },
+      });
+      if (error) {
+        return missingRoomSql(error.message)
+          ? bookingFailure('sql_missing')
+          : /fetch|network/i.test(error.message)
+            ? bookingFailure('network_error')
+            : bookingFailure('server_error');
+      }
+      const payload = isRecord(data) ? data : {};
+      if (payload.ok === false) {
+        const code = typeof payload.code === 'string' ? payload.code : 'server_error';
+        return bookingFailure(code);
+      }
+      return {
+        ok: true,
+        success: true,
+        appointment_id: typeof payload.appointment_id === 'string' ? payload.appointment_id : undefined,
+        status: typeof payload.status === 'string' ? payload.status : 'confirmed',
+        patient_id: typeof payload.patient_id === 'string' ? payload.patient_id : undefined,
+      };
+    } catch (err) {
+      return err instanceof TypeError ? bookingFailure('network_error') : bookingFailure('server_error');
+    }
   },
 };

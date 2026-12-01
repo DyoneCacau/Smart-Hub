@@ -3,6 +3,9 @@ project_id = "jahjwuydesfytlmjwucx"
 [functions.asaas-webhook]
 verify_jwt = false
 
+[functions.leads-webhook]
+verify_jwt = false
+
 [functions.asaas-reconcile]
 verify_jwt = false
 

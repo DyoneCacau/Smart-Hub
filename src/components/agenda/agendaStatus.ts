@@ -56,9 +56,11 @@ export const STATUS_CONFIG: Record<
 
 export const PAYMENT_CONFIG: Record<PaymentStatus, { label: string; className: string }> = {
   paid: { label: 'Pago', className: 'bg-emerald-100 text-emerald-700' },
-  pending: { label: 'A pagar', className: 'bg-amber-100 text-amber-700' },
+  pending: { label: 'Pendente', className: 'bg-amber-100 text-amber-700' },
   partial: { label: 'Parcial', className: 'bg-blue-100 text-blue-700' },
   refunded: { label: 'Estornado', className: 'bg-red-100 text-red-700' },
+  fiado: { label: 'Fiado', className: 'bg-violet-100 text-violet-700' },
+  monthly: { label: 'Mensal', className: 'bg-sky-100 text-sky-700' },
 };
 
 export function timeToMinutes(time: string): number {

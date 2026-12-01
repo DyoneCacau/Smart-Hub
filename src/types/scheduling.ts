@@ -62,7 +62,7 @@ export interface Procedure {
 export type ProcedureInput = Omit<Procedure, 'id'>;
 
 export type AppointmentStatus = 'pending' | 'confirmed' | 'return' | 'completed' | 'cancelled' | 'no_show';
-export type PaymentStatus = 'pending' | 'paid' | 'partial' | 'refunded';
+export type PaymentStatus = 'pending' | 'paid' | 'partial' | 'refunded' | 'fiado' | 'monthly';
 
 export interface Appointment {
   id: string;
@@ -76,6 +76,8 @@ export interface Appointment {
   patientPhone?: string;
   patientId?: string | null;
   professionalId: string;
+  /** Sala alugada. Ausente enquanto a coluna ainda não existe no banco. */
+  roomId?: string | null;
   procedure: string;
   procedureId?: string | null;
   procedurePrice?: number | null;
@@ -89,6 +91,10 @@ export type AppointmentInput = Omit<Appointment, 'id'>;
 /** Agendamento com o profissional resolvido, pronto para exibição. */
 export interface AgendaEntry extends Appointment {
   professionalName: string;
+  roomName?: string;
+  unitId?: string;
+  unitName?: string;
+  unitColor?: string;
 }
 
 export type AgendaView = 'day' | 'week' | 'month';

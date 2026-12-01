@@ -1,5 +1,9 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { toast } from 'sonner';
+import { AccessBlockedScreen } from '@/components/auth/AccessBlockedScreen';
+import { ClientViewBanner } from '@/components/layout/ClientViewBanner';
 import { Button } from '@/components/ui/button';
+import { useAccessStatus } from '@/hooks/useAccessStatus';
 import { useAuth } from '@/hooks/useAuth';
 import { useMyClinic } from '@/hooks/useMyClinic';
 import { isSupabaseConfigured } from '@/integrations/supabase/client';
@@ -16,14 +20,19 @@ function FullScreenMessage({ children }: { children: React.ReactNode }) {
 export function RequireAuth() {
   const { user, isLoading, signOut } = useAuth();
   const { isLoading: clinicLoading, error } = useMyClinic();
+  const { access, isLoading: accessLoading, refetch: refetchAccess } = useAccessStatus();
   const location = useLocation();
+
+  const handleSignOut = () => {
+    signOut().catch(() => toast.error('Não foi possível sair. Tente novamente.'));
+  };
 
   if (!isSupabaseConfigured) return <Outlet />;
   if (isLoading) return <FullScreenMessage>Carregando…</FullScreenMessage>;
   if (!user) {
     return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
   }
-  if (clinicLoading) return <FullScreenMessage>Carregando sua clínica…</FullScreenMessage>;
+  if (clinicLoading || accessLoading) return <FullScreenMessage>Carregando sua clínica…</FullScreenMessage>;
   if (error) {
     return (
       <FullScreenMessage>
@@ -34,12 +43,30 @@ export function RequireAuth() {
         </p>
         <div className="flex justify-center gap-2">
           <Button onClick={() => window.location.reload()}>Recarregar</Button>
-          <Button variant="outline" onClick={() => void signOut()}>
+          <Button variant="outline" onClick={handleSignOut}>
             Sair
           </Button>
         </div>
       </FullScreenMessage>
     );
   }
-  return <Outlet />;
+  if (access && !access.has_access) {
+    return (
+      <AccessBlockedScreen
+        access={access}
+        onRetry={() => {
+          void refetchAccess().then(({ data }) => {
+            if (data && !data.has_access) toast.info('Ainda não identificamos o pagamento. Tente de novo em alguns minutos.');
+          });
+        }}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+  return (
+    <>
+      <ClientViewBanner />
+      <Outlet />
+    </>
+  );
 }

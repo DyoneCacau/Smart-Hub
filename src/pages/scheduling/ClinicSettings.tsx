@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RoomsSettingsCard } from '@/components/scheduling/RoomsSettingsCard';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { useProcedures } from '@/hooks/useScheduling';
 import { timeToMinutes, WEEKDAY_SHORT_LABELS } from '@/lib/clinicSettings';
@@ -32,6 +33,10 @@ export default function ClinicSettings() {
   const [breakStart, setBreakStart] = useState(businessHours.breakStart ?? '12:00');
   const [breakEnd, setBreakEnd] = useState(businessHours.breakEnd ?? '13:00');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (settings?.segment) setSegmentId(settings.segment);
+  }, [settings?.segment]);
 
   const segment = getHealthSegment(segmentId);
   const pluralLower = segment.service.plural.toLowerCase();
@@ -221,6 +226,8 @@ export default function ClinicSettings() {
             )}
           </CardContent>
         </Card>
+
+        {segmentId === 'academia' && <RoomsSettingsCard />}
 
         <Card>
           <CardHeader>

@@ -10,6 +10,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/useAuth';
 import { isSupabaseConfigured } from '@/integrations/supabase/client';
+import { PASSWORD_RULES } from '@/lib/passwordRules';
 import { cn } from '@/lib/utils';
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
@@ -17,13 +18,6 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   'Email not confirmed': 'Confirme seu e-mail pelo link que enviamos antes de entrar.',
   'User already registered': 'Este e-mail já está cadastrado. Use a aba Entrar.',
 };
-
-const PASSWORD_RULES = [
-  { id: 'length', label: 'Pelo menos 8 caracteres', test: (v: string) => v.length >= 8 },
-  { id: 'upper', label: 'Uma letra maiúscula', test: (v: string) => /[A-Z]/.test(v) },
-  { id: 'lower', label: 'Uma letra minúscula', test: (v: string) => /[a-z]/.test(v) },
-  { id: 'number', label: 'Um número', test: (v: string) => /\d/.test(v) },
-];
 
 function authErrorMessage(error: Error): string {
   if (AUTH_ERROR_MESSAGES[error.message]) return AUTH_ERROR_MESSAGES[error.message];

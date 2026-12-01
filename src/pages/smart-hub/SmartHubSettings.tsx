@@ -13,6 +13,9 @@ import {
 import { useSmartHub } from '@/hooks/useSmartHub';
 import { useHubButtons } from '@/hooks/useHubButtons';
 import { useClinic } from '@/hooks/useClinic';
+import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { useClinicSpaces } from '@/hooks/useClinicSpaces';
+import { RoomsSettingsCard } from '@/components/scheduling/RoomsSettingsCard';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Button } from '@/components/ui/button';
@@ -61,6 +64,9 @@ import type { SmartHubPreviewDevice } from '@/components/smart-hub/SmartHubDevic
 import { useSubscription } from '@/hooks/useSubscription';
 import { useClinicStaffOptions } from '@/hooks/useClinicStaffOptions';
 import { CRM_STAGES } from '@/types/crm';
+import { parseChargeAmount } from '@/lib/roomRental';
+import { normalizePixKey, pixCopiaECola } from '@/lib/pixBrCode';
+import { PixCharge } from '@/components/smart-hub/PixCharge';
 const STYLE_PRESET_KEYS = Object.keys(SMART_HUB_STYLE_PRESET_LABELS) as SmartHubStylePreset[];
 
 function storagePathFromPublicUrl(url: string | null | undefined): string | null {
@@ -79,6 +85,8 @@ function storagePathFromPublicUrl(url: string | null | undefined): string | null
 export default function SmartHubSettings() {
   const queryClient = useQueryClient();
   const { clinicId } = useClinic();
+  const { segment, businessHours } = useClinicSettings();
+  const spaces = useClinicSpaces();
   const { user } = useAuth();
   const { hasFeature } = useSubscription();
   const { can, isLoading: permissionsLoading } = usePermissions();
@@ -125,6 +133,12 @@ export default function SmartHubSettings() {
     defaultCaptureConfig()
   );
   const [publicBookingEnabled, setPublicBookingEnabled] = useState(false);
+  const [bookingPick, setBookingPick] = useState<'professional' | 'room'>('professional');
+  const [chargeMode, setChargeMode] = useState<'hour' | 'room' | 'fixed'>('hour');
+  const [hourPrice, setHourPrice] = useState('');
+  const [fixedPrice, setFixedPrice] = useState('');
+  const [roomPrices, setRoomPrices] = useState<Record<string, string>>({});
+  const [pixKey, setPixKey] = useState('');
   const [bookingChecklist, setBookingChecklist] = useState<BookingReadinessItem[] | null>(
     null
   );
@@ -156,7 +170,83 @@ export default function SmartHubSettings() {
     setMapEmbedUrl(hub.map_embed_url || '');
     setCaptureConfig(mergeCaptureConfig(hub.capture_config));
     setPublicBookingEnabled(hub.public_booking_enabled === true);
-  }, [hub]);
+    const savedPick = hub.visual_config?.booking_pick;
+    if (savedPick === 'room' || savedPick === 'professional') {
+      setBookingPick(savedPick);
+    } else {
+      setBookingPick(segment.id === 'academia' ? 'room' : 'professional');
+    }
+    const savedCharge = hub.visual_config?.booking_charge;
+    setChargeMode(savedCharge === 'room' || savedCharge === 'fixed' ? savedCharge : 'hour');
+    setHourPrice(
+      hub.visual_config?.booking_hour_price
+        ? String(hub.visual_config.booking_hour_price).replace('.', ',')
+        : ''
+    );
+    setFixedPrice(
+      hub.visual_config?.booking_fixed_price
+        ? String(hub.visual_config.booking_fixed_price).replace('.', ',')
+        : ''
+    );
+    setPixKey(hub.visual_config?.booking_pix_key || '');
+    const prices: Record<string, string> = {};
+    for (const room of hub.visual_config?.booking_rooms || []) {
+      if (room.hour_price) prices[room.id] = String(room.hour_price).replace('.', ',');
+    }
+    setRoomPrices(prices);
+  }, [hub, segment.id]);
+
+  const bookingVisual = useMemo(() => {
+    const activeRooms = spaces.rooms
+      .filter((room) => room.isActive)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const unitById = new Map(spaces.units.map((unit) => [unit.id, unit]));
+    return {
+      ...visualConfig,
+      booking_pick: bookingPick,
+      booking_rooms:
+        bookingPick === 'room'
+          ? activeRooms.map((room) => {
+              const unit = unitById.get(room.unitId);
+              return {
+                id: room.id,
+                name: room.name,
+                hour_price: parseChargeAmount(roomPrices[room.id] || '') || undefined,
+                unit_name: unit?.name,
+                unit_color: unit?.color,
+              };
+            })
+          : [],
+      booking_hours:
+        bookingPick === 'room'
+          ? { start: businessHours.start, end: businessHours.end, days: businessHours.days }
+          : undefined,
+      booking_charge: bookingPick === 'room' ? chargeMode : undefined,
+      booking_hour_price: bookingPick === 'room' ? parseChargeAmount(hourPrice) || undefined : undefined,
+      booking_fixed_price: bookingPick === 'room' ? parseChargeAmount(fixedPrice) || undefined : undefined,
+      booking_pix_key: bookingPick === 'room' ? normalizePixKey(pixKey) || undefined : undefined,
+    };
+  }, [visualConfig, bookingPick, spaces.rooms, spaces.units, businessHours, chargeMode, hourPrice, fixedPrice, roomPrices, pixKey]);
+
+  const pixPreview = useMemo(() => {
+    const priced =
+      chargeMode === 'fixed'
+        ? parseChargeAmount(fixedPrice)
+        : chargeMode === 'room'
+          ? Math.max(0, ...Object.values(roomPrices).map((value) => parseChargeAmount(value)))
+          : parseChargeAmount(hourPrice);
+    const amount = priced > 0 ? priced : 1;
+    return {
+      amount,
+      sample: priced <= 0,
+      payload: pixCopiaECola({
+        key: pixKey,
+        merchantName: title || 'Academia',
+        merchantCity: contactAddress || undefined,
+        amount,
+      }),
+    };
+  }, [chargeMode, fixedPrice, hourPrice, roomPrices, pixKey, title, contactAddress]);
 
   const previewPayload = useMemo((): PublicSmartHubPayload | null => {
     if (!hub) return null;
@@ -176,7 +266,7 @@ export default function SmartHubSettings() {
         primary_color: primaryColor,
         secondary_color: secondaryColor,
         style_preset: stylePreset,
-        visual_config: visualConfig,
+        visual_config: bookingVisual,
         whatsapp_number: whatsappNumber || null,
         contact_phone: contactPhone || null,
         contact_email: contactEmail || null,
@@ -216,6 +306,7 @@ export default function SmartHubSettings() {
     secondaryColor,
     stylePreset,
     visualConfig,
+    bookingVisual,
     whatsappNumber,
     contactPhone,
     contactEmail,
@@ -357,6 +448,7 @@ export default function SmartHubSettings() {
           clinicId,
           hasSmartHubModule,
           hasAgendaModule: hasAgenda,
+          skipProfessional: bookingPick === 'room',
         });
         setBookingChecklist(readiness.items);
         if (!readiness.ok) {
@@ -400,7 +492,7 @@ export default function SmartHubSettings() {
         primary_color: primaryColor,
         secondary_color: secondaryColor,
         style_preset: stylePreset,
-        visual_config: visualConfig,
+        visual_config: bookingVisual,
         whatsapp_number: whatsappNumber || null,
         contact_phone: contactPhone || null,
         contact_email: contactEmail || null,
@@ -437,6 +529,7 @@ export default function SmartHubSettings() {
         clinicId,
         hasSmartHubModule,
         hasAgendaModule: hasAgenda,
+        skipProfessional: bookingPick === 'room',
       });
       setBookingChecklist(readiness.items);
       if (!readiness.ok) {
@@ -688,8 +781,9 @@ export default function SmartHubSettings() {
           />
           <ColorField
             id="text_color"
-            label="Cor do texto"
-            value={visualConfig.text_color || '#0F172A'}
+            label="Cor do nome"
+            help="Cor do nome da academia na página, como IronCT."
+            value={visualConfig.text_color || '#111111'}
             fallback={STYLE_PRESETS[stylePreset]?.visual_config.text_color || '#0F172A'}
             contrastAgainst={visualConfig.background_color || '#F8FAFC'}
             onChange={(v) => patchVisual({ text_color: v })}
@@ -823,8 +917,9 @@ export default function SmartHubSettings() {
               Permitir agendamento online pelo Smart Hub
             </Label>
             <p className="text-xs text-muted-foreground">
-              Permite que o visitante escolha procedimento, profissional, data e horário
-              disponíveis e confirme o agendamento diretamente na agenda da clínica.
+              {bookingPick === 'room'
+                ? 'O visitante escolhe a sala e pode marcar vários horários. O nome de quem reserva é o profissional que vai atender.'
+                : 'O visitante escolhe procedimento, profissional, data e horário e confirma na agenda.'}
             </p>
             {!publicBookingEnabled ? (
               <p className="text-xs text-muted-foreground">
@@ -844,6 +939,153 @@ export default function SmartHubSettings() {
             disabled={!canEditHub || bookingCheckBusy || updateHub.isPending || imageBusy}
             onCheckedChange={(v) => void handlePublicBookingToggle(v)}
           />
+        </div>
+        <div className="space-y-3">
+          <div>
+            <p className="text-sm font-medium">O que aparece no lugar do profissional</p>
+            <p className="text-xs text-muted-foreground">
+              Escolha se o visitante seleciona um profissional cadastrado ou uma sala da academia.
+            </p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button
+              type="button"
+              variant={bookingPick === 'professional' ? 'default' : 'outline'}
+              disabled={!canEditHub}
+              onClick={() => setBookingPick('professional')}
+            >
+              Profissional
+            </Button>
+            <Button
+              type="button"
+              variant={bookingPick === 'room' ? 'default' : 'outline'}
+              disabled={!canEditHub}
+              onClick={() => setBookingPick('room')}
+            >
+              Sala
+            </Button>
+          </div>
+          {bookingPick === 'room' ? (
+            <div className="space-y-3">
+              <p className="text-xs text-muted-foreground">
+                Informe quantas salas a unidade tem e dê um nome ou número para cada uma. Salve esta
+                página para elas aparecerem na reserva pública. Horários seguidos, como 15:00, 16:00 e
+                17:00, viram um bloco até 18:00.
+              </p>
+              <RoomsSettingsCard />
+              <div className="space-y-3 rounded-lg border p-4">
+                <div>
+                  <p className="text-sm font-medium">Cobrança do profissional</p>
+                  <p className="text-xs text-muted-foreground">
+                    A academia é o cliente da plataforma. O profissional que reserva a sala é o cliente
+                    final. A reserva entra pendente. Na agenda, a academia dá baixa, deixa fiado ou cobra
+                    no mês.
+                  </p>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      ['hour', 'Por hora'],
+                      ['room', 'Por sala'],
+                      ['fixed', 'Valor fixo'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <Button
+                      key={mode}
+                      type="button"
+                      variant={chargeMode === mode ? 'default' : 'outline'}
+                      disabled={!canEditHub}
+                      onClick={() => setChargeMode(mode)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+                {chargeMode === 'hour' ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="booking-hour-price">Valor da hora</Label>
+                    <Input
+                      id="booking-hour-price"
+                      inputMode="decimal"
+                      placeholder="80,00"
+                      value={hourPrice}
+                      onChange={(event) => setHourPrice(event.target.value)}
+                      disabled={!canEditHub}
+                    />
+                  </div>
+                ) : null}
+                {chargeMode === 'fixed' ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="booking-fixed-price">Valor fixo da reserva</Label>
+                    <Input
+                      id="booking-fixed-price"
+                      inputMode="decimal"
+                      placeholder="150,00"
+                      value={fixedPrice}
+                      onChange={(event) => setFixedPrice(event.target.value)}
+                      disabled={!canEditHub}
+                    />
+                  </div>
+                ) : null}
+                {chargeMode === 'room' ? (
+                  <div className="space-y-3">
+                    {spaces.rooms
+                      .filter((room) => room.isActive)
+                      .sort((a, b) => a.sortOrder - b.sortOrder)
+                      .map((room) => (
+                        <div key={room.id} className="space-y-2">
+                          <Label htmlFor={`room-price-${room.id}`}>Hora da {room.name}</Label>
+                          <Input
+                            id={`room-price-${room.id}`}
+                            inputMode="decimal"
+                            placeholder="80,00"
+                            value={roomPrices[room.id] || ''}
+                            onChange={(event) =>
+                              setRoomPrices((current) => ({ ...current, [room.id]: event.target.value }))
+                            }
+                            disabled={!canEditHub}
+                          />
+                        </div>
+                      ))}
+                    {spaces.rooms.filter((room) => room.isActive).length === 0 ? (
+                      <p className="text-xs text-muted-foreground">Crie as salas acima para informar o valor de cada uma.</p>
+                    ) : null}
+                  </div>
+                ) : null}
+                <div className="space-y-2">
+                  <Label htmlFor="booking-pix-key">Chave Pix da academia</Label>
+                  <Input
+                    id="booking-pix-key"
+                    placeholder="e-mail, telefone, CPF, CNPJ ou chave aleatória"
+                    value={pixKey}
+                    onChange={(event) => setPixKey(event.target.value)}
+                    onBlur={() => setPixKey((current) => normalizePixKey(current))}
+                    disabled={!canEditHub}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    O profissional vê o QR Code e o copia e cola ao reservar a sala. O valor cai nesta
+                    chave. A reserva continua pendente até você dar a baixa na agenda. A confirmação
+                    automática pelo banco fica para uma integração futura.
+                  </p>
+                  {pixPreview.payload ? (
+                    <div className="rounded-lg border bg-muted/30 p-4">
+                      <PixCharge payload={pixPreview.payload} amount={pixPreview.amount} title="Prévia do QR" />
+                      {pixPreview.sample ? (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Prévia com R$ 1,00. Na reserva, o QR usa o valor calculado da sala.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Para a confirmação pública gravar a reserva, rode também{' '}
+                <span className="font-medium">supabase/ATUALIZACAO_07_RESERVA_SALA.sql</span> no SQL
+                Editor.
+              </p>
+            </div>
+          ) : null}
         </div>
         {bookingChecklist ? (
           <ul className="space-y-1 rounded-md border bg-muted/40 px-3 py-2 text-xs">

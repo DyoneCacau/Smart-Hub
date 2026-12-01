@@ -4,10 +4,12 @@ import { isSupabaseConfigured } from '@/integrations/supabase/client';
 import { remoteDb } from '@/integrations/supabase/remoteDb';
 import { useMyClinic } from './useMyClinic';
 
-export type WhatsAppMessageKind = 'booking' | 'day_before' | 'same_day';
+export type WhatsAppMessageKind = 'booking' | 'day_before' | 'same_day' | 'new_lead';
 
 export interface WhatsAppSettings {
   is_active: boolean;
+  /** Lead novo no Kanban (formulário/Meta) — coluna da ATUALIZACAO_05. */
+  new_lead_enabled: boolean;
   booking_enabled: boolean;
   booking_webhook_url: string | null;
   day_before_enabled: boolean;
@@ -32,6 +34,7 @@ export interface WhatsAppNotification {
 
 export const DEFAULT_WHATSAPP_SETTINGS: WhatsAppSettings = {
   is_active: false,
+  new_lead_enabled: false,
   booking_enabled: true,
   booking_webhook_url: null,
   day_before_enabled: true,
@@ -66,19 +69,27 @@ export function useWhatsAppSettings() {
     queryKey: ['whatsapp-settings', clinicId],
     enabled,
     retry: (count, error) => !(error instanceof WhatsAppSetupMissingError) && count < 2,
-    queryFn: async (): Promise<WhatsAppSettings | null> => {
-      const { data, error } = await remoteDb
-        .from('clinic_whatsapp_settings')
-        .select(SETTINGS_COLUMNS)
-        .eq('clinic_id', clinicId)
-        .maybeSingle();
+    queryFn: async (): Promise<{ settings: WhatsAppSettings | null; leadSupported: boolean }> => {
+      const load = (columns: string) =>
+        remoteDb.from('clinic_whatsapp_settings').select(columns).eq('clinic_id', clinicId).maybeSingle();
+      let leadSupported = true;
+      let { data, error } = await load(`${SETTINGS_COLUMNS}, new_lead_enabled`);
+      // 42703: coluna new_lead_enabled ainda não existe (ATUALIZACAO_05 pendente).
+      if (error?.code === '42703') {
+        leadSupported = false;
+        ({ data, error } = await load(SETTINGS_COLUMNS));
+      }
       if (isMissingTable(error)) throw new WhatsAppSetupMissingError();
       if (error) throw error;
-      if (!data) return null;
-      const row = data as WhatsAppSettings;
-      return { ...row, day_before_time: row.day_before_time.slice(0, 5) };
+      if (!data) return { settings: null, leadSupported };
+      const row = data as unknown as WhatsAppSettings;
+      return {
+        settings: { ...row, new_lead_enabled: row.new_lead_enabled ?? false, day_before_time: row.day_before_time.slice(0, 5) },
+        leadSupported,
+      };
     },
   });
+  const leadSupported = settingsQuery.data?.leadSupported ?? true;
 
   const historyQuery = useQuery({
     queryKey: ['whatsapp-notifications', clinicId],
@@ -100,13 +111,15 @@ export function useWhatsAppSettings() {
   const saveSettings = useCallback(
     async (next: WhatsAppSettings) => {
       if (!clinicId) throw new Error('Clínica não carregada.');
+      const { new_lead_enabled, ...rest } = next;
+      const row = leadSupported ? { ...rest, new_lead_enabled } : rest;
       const { error } = await remoteDb
         .from('clinic_whatsapp_settings')
-        .upsert({ clinic_id: clinicId, ...next }, { onConflict: 'clinic_id' });
+        .upsert({ clinic_id: clinicId, ...row }, { onConflict: 'clinic_id' });
       if (error) throw error;
       await queryClient.invalidateQueries({ queryKey: ['whatsapp-settings', clinicId] });
     },
-    [clinicId, queryClient],
+    [clinicId, leadSupported, queryClient],
   );
 
   const sendTest = useCallback(
@@ -130,7 +143,8 @@ export function useWhatsAppSettings() {
   }, [clinicId, queryClient]);
 
   return {
-    settings: settingsQuery.data ?? null,
+    settings: settingsQuery.data?.settings ?? null,
+    leadSupported,
     isLoading: enabled && settingsQuery.isLoading,
     setupMissing: settingsQuery.error instanceof WhatsAppSetupMissingError,
     loadError: settingsQuery.error && !(settingsQuery.error instanceof WhatsAppSetupMissingError)

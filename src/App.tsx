@@ -17,10 +17,15 @@ import SmartHubAnalytics from "@/pages/smart-hub/SmartHubAnalytics";
 import SmartHubSettings from "@/pages/smart-hub/SmartHubSettings";
 import SmartHubDomain from "@/pages/smart-hub/SmartHubDomain";
 import SmartHubPreview from "@/pages/smart-hub/SmartHubPreview";
+import SmartHubForms from "@/pages/smart-hub/SmartHubForms";
+import PublicHubForm from "@/pages/smart-hub/PublicHubForm";
 import Crm from "@/pages/Crm";
 import Integrations from "@/pages/Integrations";
 import WhatsAppSuri from "@/pages/WhatsAppSuri";
+import SetPassword from "@/pages/SetPassword";
+import SuperAdmin from "@/pages/admin/SuperAdmin";
 import { MarketingCrm, MarketingCampaigns, MarketingLandingPages, MarketingAnalytics } from "@/pages/marketing/MarketingPlaceholders";
+import { useAccessStatus } from "@/hooks/useAccessStatus";
 import { AuthProvider } from "@/hooks/useAuth";
 import { useClinicSettings } from "@/hooks/useClinicSettings";
 
@@ -28,6 +33,8 @@ const queryClient = new QueryClient();
 
 function Home() {
   const { isConfigured } = useClinicSettings();
+  const { isSuperAdmin, viewingClinic } = useAccessStatus();
+  if (isSuperAdmin && !viewingClinic) return <Navigate to="/admin" replace />;
   return <Navigate to={isConfigured ? "/agenda" : "/configuracoes"} replace />;
 }
 
@@ -39,8 +46,11 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Auth />} />
             <Route path="/hub/:slug" element={<PublicSmartHub />} />
+            <Route path="/hub/:slug/formulario/:form" element={<PublicHubForm />} />
+            <Route path="/definir-senha" element={<SetPassword />} />
             <Route element={<RequireAuth />}>
               <Route path="/" element={<Home />} />
+              <Route path="/admin" element={<SuperAdmin />} />
               <Route path="/agenda" element={<Agenda />} />
               <Route path="/pacientes" element={<Patients />} />
               <Route path="/profissionais" element={<Professionals />} />
@@ -53,10 +63,12 @@ export default function App() {
               <Route path="/smart-hub/paginas" element={<SmartHubEditor />} />
               <Route path="/smart-hub/templates" element={<SmartHubTemplates />} />
               <Route path="/smart-hub/botoes" element={<SmartHubButtons />} />
+              <Route path="/smart-hub/formularios" element={<SmartHubForms />} />
               <Route path="/smart-hub/analytics" element={<SmartHubAnalytics />} />
               <Route path="/smart-hub/configuracoes" element={<SmartHubSettings />} />
               <Route path="/smart-hub/dominio" element={<SmartHubDomain />} />
-              <Route path="/crm" element={<Crm />} />
+              <Route path="/kanban" element={<Crm />} />
+              <Route path="/crm" element={<Navigate to="/kanban" replace />} />
               <Route path="/integracoes" element={<Integrations />} />
               <Route path="/whatsapp" element={<WhatsAppSuri />} />
               <Route path="/marketing/crm" element={<MarketingCrm />} />

@@ -11,6 +11,7 @@ const WHATSAPP_KIND_LABELS: Record<WhatsAppNotification['kind'], string> = {
   booking: 'Confirmação do agendamento',
   day_before: 'Lembrete da véspera',
   same_day: 'Lembrete do dia',
+  new_lead: 'Boas-vindas ao lead',
   test: 'Teste',
 };
 

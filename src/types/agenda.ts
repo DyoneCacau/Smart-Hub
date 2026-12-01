@@ -34,7 +34,7 @@ export interface AgendaAppointment {
   /** Preço sugerido no momento do agendamento (snapshot editável no fechamento). */
   procedurePrice?: number | null;
   status: 'confirmed' | 'pending' | 'return' | 'completed' | 'cancelled' | 'no_show';
-  paymentStatus: 'paid' | 'pending' | 'partial' | 'refunded';
+  paymentStatus: 'paid' | 'pending' | 'partial' | 'refunded' | 'fiado' | 'monthly';
   notes?: string;
   clinic: Clinic;
   // New fields for seller tracking
