@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check } from 'lucide-react';
 import { toast } from 'sonner';
+import { PixCharge } from '@/components/smart-hub/PixCharge';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,21 +10,31 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RoomsSettingsCard } from '@/components/scheduling/RoomsSettingsCard';
+import { useAuth } from '@/hooks/useAuth';
+import { useClinic } from '@/hooks/useClinic';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { useClinicSpaces } from '@/hooks/useClinicSpaces';
 import { useProcedures } from '@/hooks/useScheduling';
+import { useSmartHub } from '@/hooks/useSmartHub';
 import { timeToMinutes, WEEKDAY_SHORT_LABELS } from '@/lib/clinicSettings';
-import { DEFAULT_SEGMENT_ID, getHealthSegment, HEALTH_SEGMENTS, type HealthSegmentId } from '@/lib/healthSegments';
-import { cn } from '@/lib/utils';
+import { getHealthSegment, type HealthSegmentId } from '@/lib/healthSegments';
+import { normalizePixKey, pixCopiaECola } from '@/lib/pixBrCode';
+import { parseChargeAmount } from '@/lib/roomRental';
+import { HubService } from '@/services/smartHub';
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export default function ClinicSettings() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const { clinicId } = useClinic();
+  const { hub } = useSmartHub();
+  const spaces = useClinicSpaces();
   const { settings, isConfigured, businessHours, saveSettings } = useClinicSettings();
   const { procedures, addProcedureTemplates } = useProcedures();
 
   const [name, setName] = useState(settings?.name ?? '');
-  const [segmentId, setSegmentId] = useState<HealthSegmentId>(settings?.segment ?? DEFAULT_SEGMENT_ID);
+  const segmentId = (settings?.segment ?? 'multidisciplinar') as HealthSegmentId;
   const [addTemplates, setAddTemplates] = useState(procedures.length === 0);
   const [workDays, setWorkDays] = useState<number[]>(businessHours.days);
   const [openTime, setOpenTime] = useState(businessHours.start);
@@ -32,16 +42,56 @@ export default function ClinicSettings() {
   const [hasBreak, setHasBreak] = useState(businessHours.breakStart !== null);
   const [breakStart, setBreakStart] = useState(businessHours.breakStart ?? '12:00');
   const [breakEnd, setBreakEnd] = useState(businessHours.breakEnd ?? '13:00');
+  const [chargeMode, setChargeMode] = useState<'hour' | 'room' | 'fixed'>('hour');
+  const [hourPrice, setHourPrice] = useState('');
+  const [fixedPrice, setFixedPrice] = useState('');
+  const [roomPrices, setRoomPrices] = useState<Record<string, string>>({});
+  const [pixKey, setPixKey] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (settings?.segment) setSegmentId(settings.segment);
-  }, [settings?.segment]);
+    const savedCharge = hub?.visual_config?.booking_charge;
+    setChargeMode(savedCharge === 'room' || savedCharge === 'fixed' ? savedCharge : 'hour');
+    setHourPrice(
+      hub?.visual_config?.booking_hour_price
+        ? String(hub.visual_config.booking_hour_price).replace('.', ',')
+        : '',
+    );
+    setFixedPrice(
+      hub?.visual_config?.booking_fixed_price
+        ? String(hub.visual_config.booking_fixed_price).replace('.', ',')
+        : '',
+    );
+    setPixKey(hub?.visual_config?.booking_pix_key || '');
+    const prices: Record<string, string> = {};
+    for (const room of hub?.visual_config?.booking_rooms || []) {
+      if (room.hour_price) prices[room.id] = String(room.hour_price).replace('.', ',');
+    }
+    setRoomPrices(prices);
+  }, [hub]);
 
   const segment = getHealthSegment(segmentId);
   const pluralLower = segment.service.plural.toLowerCase();
   const existingNames = new Set(procedures.map((p) => p.name.trim().toLowerCase()));
   const newTemplates = segment.templates.filter((t) => !existingNames.has(t.name.toLowerCase()));
+  const pixPreview = useMemo(() => {
+    const priced =
+      chargeMode === 'fixed'
+        ? parseChargeAmount(fixedPrice)
+        : chargeMode === 'room'
+          ? Math.max(0, ...Object.values(roomPrices).map((value) => parseChargeAmount(value)))
+          : parseChargeAmount(hourPrice);
+    const amount = priced > 0 ? priced : 1;
+    return {
+      amount,
+      sample: priced <= 0,
+      payload: pixCopiaECola({
+        key: pixKey,
+        merchantName: name || 'Academia',
+        amount,
+      }),
+    };
+  }, [chargeMode, fixedPrice, hourPrice, roomPrices, pixKey, name]);
 
   const toggleWorkDay = (day: number) => {
     setWorkDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort()));
@@ -64,17 +114,48 @@ export default function ClinicSettings() {
 
     setSaving(true);
     try {
+      const hours = {
+        days: workDays,
+        start: openTime,
+        end: closeTime,
+        breakStart: hasBreak ? breakStart : null,
+        breakEnd: hasBreak ? breakEnd : null,
+      };
       await saveSettings({
         name: name.trim(),
         segment: segmentId,
-        businessHours: {
-          days: workDays,
-          start: openTime,
-          end: closeTime,
-          breakStart: hasBreak ? breakStart : null,
-          breakEnd: hasBreak ? breakEnd : null,
-        },
+        businessHours: hours,
       });
+      if (segmentId === 'academia' && hub?.id && clinicId) {
+        const activeRooms = spaces.rooms.filter((room) => room.isActive).sort((a, b) => a.sortOrder - b.sortOrder);
+        const unitById = new Map(spaces.units.map((unit) => [unit.id, unit]));
+        await HubService.update(
+          hub.id,
+          clinicId,
+          {
+            visual_config: {
+              ...hub.visual_config,
+              booking_pick: 'room',
+              booking_charge: chargeMode,
+              booking_hour_price: parseChargeAmount(hourPrice) || undefined,
+              booking_fixed_price: parseChargeAmount(fixedPrice) || undefined,
+              booking_pix_key: normalizePixKey(pixKey) || undefined,
+              booking_hours: { start: openTime, end: closeTime, days: workDays },
+              booking_rooms: activeRooms.map((room) => {
+                const unit = unitById.get(room.unitId);
+                return {
+                  id: room.id,
+                  name: room.name,
+                  hour_price: parseChargeAmount(roomPrices[room.id] || '') || undefined,
+                  unit_name: unit?.name,
+                  unit_color: unit?.color,
+                };
+              }),
+            },
+          },
+          user?.id,
+        );
+      }
     } catch {
       toast.error('Não foi possível salvar as configurações. Tente novamente.');
       return;
@@ -93,7 +174,7 @@ export default function ClinicSettings() {
   return (
     <AppLayout
       title="Configurações"
-      description="Adapte o sistema ao seu tipo de atendimento"
+      description="Nome, horários e, na academia, a cobrança das salas"
       actions={
         <Button onClick={() => void handleSave()} disabled={saving}>
           {saving ? 'Salvando…' : 'Salvar configurações'}
@@ -105,8 +186,8 @@ export default function ClinicSettings() {
           <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm">
             <p className="font-medium">Bem-vindo! Vamos configurar seu estabelecimento.</p>
             <p className="text-muted-foreground">
-              Escolha o tipo de atendimento para ajustar especialidades, conselhos profissionais, nomes das telas e{' '}
-              {pluralLower} sugeridos. Você pode mudar isso depois.
+              Informe o nome e o horário de atendimento. O tipo de negócio é definido pela plataforma ao criar o seu
+              acesso.
             </p>
           </div>
         )}
@@ -125,47 +206,6 @@ export default function ClinicSettings() {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ex.: Clínica Vida, Laboratório Central"
               />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Tipo de atendimento</CardTitle>
-            <CardDescription>Escolha o que melhor descreve o seu negócio de saúde.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {HEALTH_SEGMENTS.map((item) => {
-                const Icon = item.icon;
-                const selected = item.id === segmentId;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setSegmentId(item.id)}
-                    className={cn(
-                      'relative flex items-start gap-3 rounded-lg border p-4 text-left transition',
-                      selected ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:border-primary/50 hover:bg-muted/50',
-                    )}
-                  >
-                    <div
-                      className={cn(
-                        'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
-                        selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
-                      )}
-                    >
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-medium">{item.label}</p>
-                      <p className="text-sm text-muted-foreground">{item.description}</p>
-                    </div>
-                    {selected && <Check className="absolute right-3 top-3 h-4 w-4 text-primary" />}
-                  </button>
-                );
-              })}
             </div>
           </CardContent>
         </Card>
@@ -227,7 +267,116 @@ export default function ClinicSettings() {
           </CardContent>
         </Card>
 
-        {segmentId === 'academia' && <RoomsSettingsCard />}
+        {segmentId === 'academia' && (
+          <>
+            <RoomsSettingsCard />
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Pagamento das salas</CardTitle>
+                <CardDescription>
+                  O profissional vê o QR do Pix ao reservar. O valor cai na chave da academia e a reserva fica pendente
+                  até a baixa na agenda.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      ['hour', 'Por hora'],
+                      ['room', 'Por sala'],
+                      ['fixed', 'Valor fixo'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <Button
+                      key={mode}
+                      type="button"
+                      variant={chargeMode === mode ? 'default' : 'outline'}
+                      onClick={() => setChargeMode(mode)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+                {chargeMode === 'hour' ? (
+                  <div className="max-w-xs space-y-2">
+                    <Label htmlFor="booking-hour-price">Valor da hora</Label>
+                    <Input
+                      id="booking-hour-price"
+                      inputMode="decimal"
+                      placeholder="80,00"
+                      value={hourPrice}
+                      onChange={(event) => setHourPrice(event.target.value)}
+                    />
+                  </div>
+                ) : null}
+                {chargeMode === 'fixed' ? (
+                  <div className="max-w-xs space-y-2">
+                    <Label htmlFor="booking-fixed-price">Valor fixo da reserva</Label>
+                    <Input
+                      id="booking-fixed-price"
+                      inputMode="decimal"
+                      placeholder="150,00"
+                      value={fixedPrice}
+                      onChange={(event) => setFixedPrice(event.target.value)}
+                    />
+                  </div>
+                ) : null}
+                {chargeMode === 'room' ? (
+                  <div className="max-w-md space-y-3">
+                    {spaces.rooms
+                      .filter((room) => room.isActive)
+                      .sort((a, b) => a.sortOrder - b.sortOrder)
+                      .map((room) => (
+                        <div key={room.id} className="space-y-2">
+                          <Label htmlFor={`room-price-${room.id}`}>Hora da {room.name}</Label>
+                          <Input
+                            id={`room-price-${room.id}`}
+                            inputMode="decimal"
+                            placeholder="80,00"
+                            value={roomPrices[room.id] || ''}
+                            onChange={(event) =>
+                              setRoomPrices((current) => ({ ...current, [room.id]: event.target.value }))
+                            }
+                          />
+                        </div>
+                      ))}
+                    {spaces.rooms.filter((room) => room.isActive).length === 0 ? (
+                      <p className="text-sm text-muted-foreground">Crie as salas acima para informar o valor de cada uma.</p>
+                    ) : null}
+                  </div>
+                ) : null}
+                <div className="max-w-md space-y-2">
+                  <Label htmlFor="booking-pix-key">Chave Pix da academia</Label>
+                  <Input
+                    id="booking-pix-key"
+                    placeholder="e-mail, telefone, CPF, CNPJ ou chave aleatória"
+                    value={pixKey}
+                    onChange={(event) => setPixKey(event.target.value)}
+                    onBlur={() => setPixKey((current) => normalizePixKey(current))}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    A confirmação automática pelo banco fica para uma integração futura.
+                  </p>
+                </div>
+                {pixPreview.payload ? (
+                  <div className="max-w-sm rounded-lg border bg-muted/30 p-4">
+                    <PixCharge payload={pixPreview.payload} amount={pixPreview.amount} title="Prévia do QR" />
+                    {pixPreview.sample ? (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Prévia com R$ 1,00. Na reserva, o QR usa o valor calculado.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+                {!hub ? (
+                  <p className="text-sm text-muted-foreground">
+                    Abra o Smart Hub uma vez para a chave Pix poder ser salva na página pública.
+                  </p>
+                ) : null}
+              </CardContent>
+            </Card>
+          </>
+        )}
 
         <Card>
           <CardHeader>

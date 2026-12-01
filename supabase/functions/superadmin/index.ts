@@ -140,6 +140,20 @@ async function inviteClient(req: Request, db: SupabaseClient, body: Json) {
   const name = str(body, 'name')
   const clinicName = str(body, 'clinic_name')
   const phone = str(body, 'phone')
+  const segment = str(body, 'segment')
+  const segments = new Set([
+    'multidisciplinar',
+    'clinica_medica',
+    'odontologia',
+    'laboratorio',
+    'imagem',
+    'psicologia',
+    'fisioterapia',
+    'nutricao',
+    'fonoaudiologia',
+    'estetica',
+    'academia',
+  ])
   const trialDays = Number(body.trial_days)
   const monthlyPrice = Number(body.monthly_price)
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'E-mail inválido.')
@@ -160,7 +174,12 @@ async function inviteClient(req: Request, db: SupabaseClient, body: Json) {
   const { data: clinic } = await db.from('clinics').select('id').eq('owner_id', userId).maybeSingle()
   if (!clinic) throw new HttpError(500, 'Conta criada, mas a clínica não foi provisionada. Rode a ATUALIZAÇÃO 03.')
 
-  if (clinicName) await db.from('clinics').update({ name: clinicName }).eq('id', clinic.id)
+  const clinicPatch: Json = {}
+  if (clinicName) clinicPatch.name = clinicName
+  if (segments.has(segment)) clinicPatch.segment = segment
+  if (Object.keys(clinicPatch).length) {
+    await db.from('clinics').update(clinicPatch).eq('id', clinic.id)
+  }
   if (phone) await db.from('profiles').update({ phone }).eq('user_id', userId)
 
   const patch: Json = {}

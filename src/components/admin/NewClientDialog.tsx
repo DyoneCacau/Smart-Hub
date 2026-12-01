@@ -7,8 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CopyField } from '@/components/whatsapp/CopyField';
+import { SegmentPicker } from '@/components/admin/SegmentPicker';
 import { invokeSuperadmin, type PlatformSettings } from '@/hooks/useSuperAdmin';
 import { publicActionLink, supportWhatsAppLink } from '@/lib/accessFormat';
+import { DEFAULT_SEGMENT_ID, type HealthSegmentId } from '@/lib/healthSegments';
 
 interface InviteResult {
   clinic_id: string;
@@ -26,6 +28,7 @@ const EMPTY = { name: '', email: '', phone: '', clinicName: '' };
 
 export function NewClientDialog({ open, onOpenChange, settings, onCreated }: NewClientDialogProps) {
   const [form, setForm] = useState(EMPTY);
+  const [segment, setSegment] = useState<HealthSegmentId>(DEFAULT_SEGMENT_ID);
   const [trialDays, setTrialDays] = useState('');
   const [price, setPrice] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,6 +39,7 @@ export function NewClientDialog({ open, onOpenChange, settings, onCreated }: New
 
   const reset = () => {
     setForm(EMPTY);
+    setSegment(DEFAULT_SEGMENT_ID);
     setTrialDays('');
     setPrice(null);
     setResult(null);
@@ -56,6 +60,7 @@ export function NewClientDialog({ open, onOpenChange, settings, onCreated }: New
         email: form.email,
         phone: form.phone,
         clinic_name: form.clinicName,
+        segment,
         trial_days: Number(effectiveTrial),
         monthly_price: effectivePrice,
       });
@@ -79,7 +84,7 @@ export function NewClientDialog({ open, onOpenChange, settings, onCreated }: New
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         {result ? (
           <>
             <DialogHeader>
@@ -158,6 +163,13 @@ export function NewClientDialog({ open, onOpenChange, settings, onCreated }: New
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label>Tipo de atendimento</Label>
+                <p className="text-xs text-muted-foreground">
+                  Define as telas, os serviços sugeridos e se a clínica cobra aluguel de sala.
+                </p>
+                <SegmentPicker value={segment} onChange={setSegment} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="nc-trial">Dias de teste grátis</Label>
