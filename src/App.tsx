@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 import { RequireAuth } from "@/components/auth/RequireAuth";
+import { RequireFeature } from "@/components/auth/RequireFeature";
+import { AppLayout } from "@/components/layout/AppLayout";
 import Auth from "@/pages/Auth";
 import Agenda from "@/pages/scheduling/Agenda";
 import ClinicSettings from "@/pages/scheduling/ClinicSettings";
@@ -28,14 +30,25 @@ import { MarketingCrm, MarketingCampaigns, MarketingLandingPages, MarketingAnaly
 import { useAccessStatus } from "@/hooks/useAccessStatus";
 import { AuthProvider } from "@/hooks/useAuth";
 import { useClinicSettings } from "@/hooks/useClinicSettings";
+import { usePermissions } from "@/hooks/usePermissions";
+import { ACCESS_TABS } from "@/lib/accessTabs";
 
 const queryClient = new QueryClient();
 
 function Home() {
   const { isConfigured } = useClinicSettings();
   const { isSuperAdmin, viewingClinic } = useAccessStatus();
+  const { can, isLoading } = usePermissions();
   if (isSuperAdmin && !viewingClinic) return <Navigate to="/admin" replace />;
-  return <Navigate to={isConfigured ? "/agenda" : "/configuracoes"} replace />;
+  if (isLoading) return null;
+  if (!isConfigured && can('configuracoes', 'can_view')) return <Navigate to="/configuracoes" replace />;
+  const first = ACCESS_TABS.find((tab) => tab.id !== 'pagamento' && can(tab.id, 'can_view'));
+  if (first) return <Navigate to={first.path} replace />;
+  return (
+    <AppLayout title="Sem acesso">
+      <p className="text-sm text-muted-foreground">O administrador não liberou nenhuma aba para este usuário.</p>
+    </AppLayout>
+  );
 }
 
 export default function App() {
@@ -51,26 +64,42 @@ export default function App() {
             <Route element={<RequireAuth />}>
               <Route path="/" element={<Home />} />
               <Route path="/admin" element={<SuperAdmin />} />
-              <Route path="/agenda" element={<Agenda />} />
-              <Route path="/pacientes" element={<Patients />} />
-              <Route path="/profissionais" element={<Professionals />} />
-              <Route path="/procedimentos" element={<Procedures />} />
-              <Route path="/configuracoes" element={<ClinicSettings />} />
+              <Route element={<RequireFeature feature="agenda" />}>
+                <Route path="/agenda" element={<Agenda />} />
+              </Route>
+              <Route element={<RequireFeature feature="pacientes" />}>
+                <Route path="/pacientes" element={<Patients />} />
+              </Route>
+              <Route element={<RequireFeature feature="profissionais" />}>
+                <Route path="/profissionais" element={<Professionals />} />
+              </Route>
+              <Route element={<RequireFeature feature="procedimentos" />}>
+                <Route path="/procedimentos" element={<Procedures />} />
+              </Route>
+              <Route element={<RequireFeature feature="configuracoes" />}>
+                <Route path="/configuracoes" element={<ClinicSettings />} />
+              </Route>
               <Route path="/dashboard" element={<Navigate to="/smart-hub/dashboard" replace />} />
               <Route path="/smart-hub" element={<Navigate to="/smart-hub/dashboard" replace />} />
-              <Route path="/smart-hub/dashboard" element={<SmartHubDashboard />} />
-              <Route path="/smart-hub/previa" element={<SmartHubPreview />} />
-              <Route path="/smart-hub/paginas" element={<SmartHubEditor />} />
-              <Route path="/smart-hub/templates" element={<SmartHubTemplates />} />
-              <Route path="/smart-hub/botoes" element={<SmartHubButtons />} />
-              <Route path="/smart-hub/formularios" element={<SmartHubForms />} />
-              <Route path="/smart-hub/analytics" element={<SmartHubAnalytics />} />
-              <Route path="/smart-hub/configuracoes" element={<SmartHubSettings />} />
-              <Route path="/smart-hub/dominio" element={<SmartHubDomain />} />
-              <Route path="/kanban" element={<Crm />} />
+              <Route element={<RequireFeature feature="smart_hub" />}>
+                <Route path="/smart-hub/dashboard" element={<SmartHubDashboard />} />
+                <Route path="/smart-hub/previa" element={<SmartHubPreview />} />
+                <Route path="/smart-hub/paginas" element={<SmartHubEditor />} />
+                <Route path="/smart-hub/templates" element={<SmartHubTemplates />} />
+                <Route path="/smart-hub/botoes" element={<SmartHubButtons />} />
+                <Route path="/smart-hub/formularios" element={<SmartHubForms />} />
+                <Route path="/smart-hub/analytics" element={<SmartHubAnalytics />} />
+                <Route path="/smart-hub/configuracoes" element={<SmartHubSettings />} />
+                <Route path="/smart-hub/dominio" element={<SmartHubDomain />} />
+              </Route>
+              <Route element={<RequireFeature feature="crm" />}>
+                <Route path="/kanban" element={<Crm />} />
+              </Route>
               <Route path="/crm" element={<Navigate to="/kanban" replace />} />
               <Route path="/integracoes" element={<Integrations />} />
-              <Route path="/whatsapp" element={<WhatsAppSuri />} />
+              <Route element={<RequireFeature feature="whatsapp" />}>
+                <Route path="/whatsapp" element={<WhatsAppSuri />} />
+              </Route>
               <Route path="/marketing/crm" element={<MarketingCrm />} />
               <Route path="/marketing/campanhas" element={<MarketingCampaigns />} />
               <Route path="/marketing/landing-pages" element={<MarketingLandingPages />} />

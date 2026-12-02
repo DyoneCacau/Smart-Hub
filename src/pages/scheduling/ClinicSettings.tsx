@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PermissionsPanel } from '@/components/scheduling/PermissionsPanel';
 import { PixKeyField } from '@/components/scheduling/PixKeyField';
 import { RoomsSettingsCard } from '@/components/scheduling/RoomsSettingsCard';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -17,6 +18,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { joinPersonName, splitPersonName } from '@/lib/personName';
 import { useClinic } from '@/hooks/useClinic';
+import { useMyClinic } from '@/hooks/useMyClinic';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { useClinicSpaces } from '@/hooks/useClinicSpaces';
 import { useProcedures } from '@/hooks/useScheduling';
@@ -31,19 +34,22 @@ const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export default function ClinicSettings() {
   const navigate = useNavigate();
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile, isSuperAdmin } = useAuth();
   const savedPerson = splitPersonName(profile?.name);
   const [firstName, setFirstName] = useState(savedPerson.first);
   const [lastName, setLastName] = useState(savedPerson.last);
   const [savingName, setSavingName] = useState(false);
   const { clinicId } = useClinic();
+  const { clinic } = useMyClinic();
+  const { can } = usePermissions();
   const { hub } = useSmartHub();
   const spaces = useClinicSpaces();
   const { settings, isConfigured, businessHours, saveSettings } = useClinicSettings();
   const { procedures, addProcedureTemplates } = useProcedures();
   const { confirmWithPassword, passwordGate } = usePasswordGate();
-  const [settingsTab, setSettingsTab] = useState<'geral' | 'pagamento'>('geral');
+  const [settingsTab, setSettingsTab] = useState<'geral' | 'pagamento' | 'permissoes'>('geral');
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [pixRevealed, setPixRevealed] = useState(false);
 
   const [name, setName] = useState(settings?.name ?? '');
@@ -233,6 +239,19 @@ export default function ClinicSettings() {
     setSettingsTab('pagamento');
   };
 
+  const openPermissionsTab = async () => {
+    if (!permissionsOpen) {
+      const ok = await confirmWithPassword({
+        title: 'Abrir permissões',
+        description: 'Aqui se define o que cada pessoa da equipe pode abrir. Confirme a senha da conta.',
+        confirmLabel: 'Abrir permissões',
+      });
+      if (!ok) return;
+      setPermissionsOpen(true);
+    }
+    setSettingsTab('permissoes');
+  };
+
   const editPixKey = async () => {
     const ok = await confirmWithPassword({
       title: 'Alterar chave Pix',
@@ -242,6 +261,10 @@ export default function ClinicSettings() {
     if (!ok) return;
     setPixRevealed(true);
   };
+
+  const canManageAccess = isSuperAdmin || (!!user?.id && clinic?.owner_id === user.id);
+  const showPaymentTab = segmentId === 'academia' && can('pagamento', 'can_view');
+  const showSettingsTabs = showPaymentTab || canManageAccess;
 
   return (
     <AppLayout
@@ -264,17 +287,19 @@ export default function ClinicSettings() {
           </div>
         )}
 
-        {segmentId === 'academia' ? (
+        {showSettingsTabs ? (
           <Tabs
             value={settingsTab}
             onValueChange={(value) => {
               if (value === 'pagamento') void openPaymentTab();
+              else if (value === 'permissoes') void openPermissionsTab();
               else setSettingsTab('geral');
             }}
           >
             <TabsList>
               <TabsTrigger value="geral">Geral</TabsTrigger>
-              <TabsTrigger value="pagamento">Pagamento</TabsTrigger>
+              {showPaymentTab ? <TabsTrigger value="pagamento">Pagamento</TabsTrigger> : null}
+              {canManageAccess ? <TabsTrigger value="permissoes">Permissões</TabsTrigger> : null}
             </TabsList>
           </Tabs>
         ) : null}
@@ -475,6 +500,7 @@ export default function ClinicSettings() {
                 <PixKeyField
                   value={pixKey}
                   revealed={pixRevealed}
+                  disabled={!can('pagamento', 'can_edit')}
                   onChange={setPixKey}
                   onRequestEdit={() => void editPixKey()}
                 />
@@ -495,6 +521,16 @@ export default function ClinicSettings() {
                 ) : null}
               </CardContent>
             </Card>
+        ) : null}
+
+        {settingsTab === 'permissoes' && permissionsOpen && canManageAccess ? (
+          <PermissionsPanel
+            labels={{
+              pacientes: segment.client?.plural || 'Pacientes',
+              profissionais: segment.professional?.plural || 'Profissionais',
+              procedimentos: segment.service.plural,
+            }}
+          />
         ) : null}
 
         {settingsTab === 'geral' ? (

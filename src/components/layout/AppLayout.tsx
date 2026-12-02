@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { AccessNotice } from '@/components/layout/AccessNotice';
 import { useAccessStatus } from '@/hooks/useAccessStatus';
 import { useAuth } from '@/hooks/useAuth';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { isSupabaseConfigured } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
@@ -46,18 +47,19 @@ function Sidebar() {
   const location = useLocation();
   const { segment, establishmentName } = useClinicSettings();
   const { isSuperAdmin } = useAccessStatus();
+  const { can } = usePermissions();
 
   const mainNav = [
-    ...(isSuperAdmin ? [{ label: 'Superadmin', path: '/admin', icon: ShieldCheck }] : []),
-    { label: 'Agenda', path: '/agenda', icon: CalendarDays },
-    { label: segment.client?.plural ?? 'Pacientes', path: '/pacientes', icon: Users },
-    { label: segment.professional?.plural ?? 'Profissionais', path: '/profissionais', icon: Stethoscope },
-    { label: segment.service.plural, path: '/procedimentos', icon: ClipboardList },
-    { label: 'Kanban de leads', path: '/kanban', icon: KanbanSquare },
-    { label: 'Smart Hub', path: '/smart-hub', icon: Sparkles },
-    { label: 'Conectar API Oficial', path: '/whatsapp', icon: MessageCircle },
-    { label: 'Configurações', path: '/configuracoes', icon: Settings },
-  ];
+    ...(isSuperAdmin ? [{ label: 'Superadmin', path: '/admin', icon: ShieldCheck, feature: '' }] : []),
+    { label: 'Agenda', path: '/agenda', icon: CalendarDays, feature: 'agenda' },
+    { label: segment.client?.plural ?? 'Pacientes', path: '/pacientes', icon: Users, feature: 'pacientes' },
+    { label: segment.professional?.plural ?? 'Profissionais', path: '/profissionais', icon: Stethoscope, feature: 'profissionais' },
+    { label: segment.service.plural, path: '/procedimentos', icon: ClipboardList, feature: 'procedimentos' },
+    { label: 'Kanban de leads', path: '/kanban', icon: KanbanSquare, feature: 'crm' },
+    { label: 'Smart Hub', path: '/smart-hub', icon: Sparkles, feature: 'smart_hub' },
+    { label: 'Conectar API Oficial', path: '/whatsapp', icon: MessageCircle, feature: 'whatsapp' },
+    { label: 'Configurações', path: '/configuracoes', icon: Settings, feature: 'configuracoes' },
+  ].filter((item) => !item.feature || can(item.feature, 'can_view'));
 
   return (
     <aside className="border-b border-border bg-card sm:sticky sm:top-0 sm:flex sm:h-screen sm:w-60 sm:shrink-0 sm:flex-col sm:border-b-0 sm:border-r">
