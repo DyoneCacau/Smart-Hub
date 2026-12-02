@@ -67,10 +67,10 @@ export const HubPublicView = memo(function HubPublicView({
   const theme = payload.theme;
   const visual: SmartHubVisualConfig = mergeVisualConfig(hub.style_preset, hub.visual_config);
   const titleFont = hubFontFamily(visual.title_font);
-  const buttonFont = hubFontFamily(visual.button_font);
+  const buttonFont = hubFontFamily(visual.button_font) || titleFont;
 
   useEffect(() => {
-    ensureHubFonts([visual.title_font, visual.button_font]);
+    ensureHubFonts([visual.title_font, visual.button_font || visual.title_font]);
   }, [visual.title_font, visual.button_font]);
 
   const primary = hub.primary_color || theme?.primary_color || visual.button_bg_color || '#0F766E';

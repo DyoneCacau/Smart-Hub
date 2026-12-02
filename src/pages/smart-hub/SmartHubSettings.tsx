@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Eye, Monitor, Smartphone, Tablet } from 'lucide-react';
 import { toast } from 'sonner';
@@ -156,8 +156,13 @@ export default function SmartHubSettings() {
     ensureHubFonts(HUB_FONT_OPTIONS.map((font) => font.id));
   }, []);
 
+  const hydratedHub = useRef<string | null>(null);
+
   useEffect(() => {
     if (!hub) return;
+    const stamp = `${hub.id}:${hub.updated_at ?? ''}:${segment.id}`;
+    if (hydratedHub.current === stamp) return;
+    hydratedHub.current = stamp;
     setTitle(hub.title);
     setSubtitle(hub.subtitle || '');
     setDescription(hub.description || '');

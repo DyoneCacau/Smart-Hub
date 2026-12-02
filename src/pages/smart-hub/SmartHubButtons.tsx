@@ -195,11 +195,11 @@ export default function SmartHubButtons() {
   const place = isGym ? 'academia' : 'clínica';
   const { user } = useAuth();
   const { hub, isLoading, updateHub } = useSmartHub();
-  const buttonFont = hubFontFamily(hub?.visual_config?.button_font);
+  const buttonFont = hubFontFamily(hub?.visual_config?.button_font || hub?.visual_config?.title_font);
 
   useEffect(() => {
-    ensureHubFonts([hub?.visual_config?.button_font]);
-  }, [hub?.visual_config?.button_font]);
+    ensureHubFonts([hub?.visual_config?.button_font || hub?.visual_config?.title_font]);
+  }, [hub?.visual_config?.button_font, hub?.visual_config?.title_font]);
   const {
     buttons,
     isLoading: loadingButtons,
