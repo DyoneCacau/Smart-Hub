@@ -33,6 +33,7 @@ import { useSmartHub } from '@/hooks/useSmartHub';
 import { useHubButtons } from '@/hooks/useHubButtons';
 import { useHubForms } from '@/hooks/useHubForms';
 import { useClinic } from '@/hooks/useClinic';
+import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { useAuth } from '@/hooks/useAuth';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -180,6 +181,9 @@ type FormState = typeof emptyForm;
 
 export default function SmartHubButtons() {
   const { clinicId } = useClinic();
+  const { segment } = useClinicSettings();
+  const isGym = segment.id === 'academia';
+  const place = isGym ? 'academia' : 'clínica';
   const { user } = useAuth();
   const { hub, isLoading, updateHub } = useSmartHub();
   const {
@@ -419,8 +423,9 @@ export default function SmartHubButtons() {
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground">
-              Ao clicar no botão, o visitante escolhe o procedimento, o profissional, a data e um
-              horário livre na sua agenda. O agendamento entra direto na Agenda como confirmado.
+              {isGym
+                ? 'Ao clicar no botão, o visitante escolhe a sala, a data e um horário livre. A reserva entra direto na Agenda.'
+                : 'Ao clicar no botão, o visitante escolhe o procedimento, o profissional, a data e um horário livre na sua agenda. O agendamento entra direto na Agenda como confirmado.'}
             </p>
           </div>
         </div>
@@ -504,7 +509,9 @@ export default function SmartHubButtons() {
                 <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', selected ? 'text-primary' : 'text-muted-foreground')} />
                 <span className="space-y-0.5">
                   <span className="block text-sm font-medium">{item.label}</span>
-                  <span className="block text-xs text-muted-foreground">{item.hint}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {item.hint.replace('clínica', place)}
+                  </span>
                 </span>
               </button>
             );
@@ -638,7 +645,7 @@ export default function SmartHubButtons() {
           id="btn-title"
           value={form.title}
           onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-          placeholder="Ex.: Agendar consulta"
+          placeholder={isGym ? 'Ex.: Reservar sala' : 'Ex.: Agendar consulta'}
         />
       </div>
 

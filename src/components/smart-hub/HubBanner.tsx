@@ -15,7 +15,7 @@ interface HubBannerProps {
 
 export const HubBanner = memo(function HubBanner({
   src,
-  alt = 'Banner da clínica',
+  alt = 'Banner do estabelecimento',
   className,
   primaryColor = '#0F766E',
   secondaryColor = '#134E4A',

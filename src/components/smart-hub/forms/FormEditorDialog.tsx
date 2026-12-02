@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { friendlyFormError } from '@/hooks/useHubForms';
 import { createLocalId } from '@/lib/localStore';
 import { normalizeSlug } from '@/services/smartHub/slugUtils';
@@ -67,6 +68,8 @@ interface FormEditorDialogProps {
 }
 
 export function FormEditorDialog({ open, onOpenChange, form, hubSlug, onSave }: FormEditorDialogProps) {
+  const { segment } = useClinicSettings();
+  const place = segment.id === 'academia' ? 'academia' : 'clínica';
   const initial = form ?? DEFAULT_FORM;
   const [values, setValues] = useState<Omit<HubFormInput, 'questions'>>({
     title: initial.title,
@@ -335,7 +338,7 @@ export function FormEditorDialog({ open, onOpenChange, form, hubSlug, onSave }: 
             </div>
             <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
               <Label htmlFor="form-wa" className="font-normal">
-                Abrir o WhatsApp da clínica depois de enviar
+                Abrir o WhatsApp da {place} depois de enviar
                 <span className="block text-xs text-muted-foreground">Usa o número cadastrado nas configurações do Smart Hub.</span>
               </Label>
               <Switch id="form-wa" checked={values.whatsapp_after_submit} onCheckedChange={(v) => set('whatsapp_after_submit', v)} />

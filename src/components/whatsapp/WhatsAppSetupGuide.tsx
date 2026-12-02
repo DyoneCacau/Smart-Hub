@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabasePublicKey, supabasePublicUrl } from '@/integrations/supabase/client';
+import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { CopyField } from './CopyField';
 
 export const WHATSAPP_GUIDE_ID = 'guia-whatsapp';
@@ -89,6 +90,16 @@ function FieldRow({ field, children }: { field: string; children: React.ReactNod
 }
 
 export function WhatsAppSetupGuide() {
+  const { segment } = useClinicSettings();
+  const isGym = segment.id === 'academia';
+  const person = isGym ? 'aluno' : 'paciente';
+  const place = isGym ? 'academia' : 'clínica';
+  const visit = isGym ? 'reserva' : 'consulta';
+  const say = (text: string) =>
+    text.split('paciente').join(person).split('consulta').join(visit).split('clínica').join(place);
+  const fields = PAYLOAD_FIELDS.map((field) => ({ ...field, description: say(field.description) }));
+  const leadFields = LEAD_FIELDS;
+  const templates = TEMPLATES.map((template) => ({ ...template, text: say(template.text) }));
   const [identifier, setIdentifier] = useState('smarthub');
   const id = identifier.trim() || 'smarthub';
   const macro = (key: string) => `@Integrations.${id}.${key}`;
@@ -133,7 +144,7 @@ export function WhatsAppSetupGuide() {
               horas para aprovar. O de boas-vindas ao lead só é preciso se você for usar o Kanban de leads.
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {TEMPLATES.map((t) => (
+              {templates.map((t) => (
                 <div key={t.title} className="space-y-2 rounded-lg border p-3">
                   <p className="text-xs font-semibold text-foreground">{t.title}</p>
                   {t.note ? <p className="text-xs">{t.note}</p> : null}
@@ -161,12 +172,12 @@ export function WhatsAppSetupGuide() {
               <FieldRow field="Tipo de Webhook">
                 <code className="font-mono text-foreground">Customizado</code>
               </FieldRow>
-              <FieldRow field="Canal">Escolha o canal do WhatsApp da clínica</FieldRow>
+              <FieldRow field="Canal">Escolha o canal do WhatsApp da {place}</FieldRow>
               <FieldRow field="Caminho do nome do contato">
                 <CopyField value="nome" />
               </FieldRow>
               <FieldRow field="Funcionar durante atendimento">
-                Deixe <strong>marcado</strong> (o lembrete chega mesmo se o paciente estiver em atendimento)
+                Deixe <strong>marcado</strong> (o lembrete chega mesmo se o {person} estiver em atendimento)
               </FieldRow>
               <FieldRow field="Identificador da integração">
                 <div className="space-y-1">
@@ -226,7 +237,7 @@ export function WhatsAppSetupGuide() {
               variáveis com os dados que o SmartHub manda:
             </p>
             <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
-              {PAYLOAD_FIELDS.map((f) => (
+              {fields.map((f) => (
                 <div key={f.key} className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5">
                   <code className="truncate font-mono text-xs text-foreground">{macro(f.key)}</code>
                   <span className="shrink-0 text-xs">{f.description}</span>
@@ -240,7 +251,7 @@ export function WhatsAppSetupGuide() {
               <code className="font-mono">clinica</code> e:
             </p>
             <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
-              {LEAD_FIELDS.map((f) => (
+              {leadFields.map((f) => (
                 <div key={f.key} className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5">
                   <code className="truncate font-mono text-xs text-foreground">{macro(f.key)}</code>
                   <span className="shrink-0 text-xs">{f.description}</span>
@@ -249,13 +260,13 @@ export function WhatsAppSetupGuide() {
             </div>
           </Step>
 
-          <Step title="Ligue os botões do paciente à Agenda">
+          <Step title={`Ligue os botões do ${person} à Agenda`}>
             <p>
               Depois de cada botão do modelo (Confirmar, Remarcar, Cancelar), adicione uma ação{' '}
               <strong>Requisição HTTP</strong>, método <strong>POST</strong>, com a URL e os cabeçalhos abaixo. A
-              consulta muda sozinha para confirmada ou cancelada na Agenda; o pedido de remarcação aparece nas
+              {visit} muda sozinha para confirmada ou cancelada na Agenda; o pedido de remarcação aparece nas
               observações. A resposta traz o campo <code className="font-mono">mensagem</code>, que você pode mostrar
-              ao paciente.
+              ao {person}.
             </p>
             <div className="grid gap-3 lg:grid-cols-2">
               <CopyField label="URL" value={replyUrl} />

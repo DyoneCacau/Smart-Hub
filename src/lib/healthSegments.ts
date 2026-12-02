@@ -408,7 +408,7 @@ export const HEALTH_SEGMENTS: HealthSegment[] = [
         name: 'Avaliação nutricional',
         category: 'Avaliação',
         duration_minutes: 60,
-        preparation: 'Levar exames recentes, se houver; anotar rotina alimentar dos últimos dias.',
+        preparation: 'Anotar a rotina alimentar dos últimos dias e o objetivo. Levar medidas anteriores, se houver.',
       },
       {
         name: 'Retorno / acompanhamento',

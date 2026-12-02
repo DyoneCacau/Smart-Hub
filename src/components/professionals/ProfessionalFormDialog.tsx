@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Stethoscope } from 'lucide-react';
+import { Stethoscope, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { DateInput } from '@/components/ui/date-input';
@@ -43,6 +43,7 @@ interface ProfessionalFormDialogProps {
 
 export function ProfessionalFormDialog({ open, onOpenChange, professional, onSave }: ProfessionalFormDialogProps) {
   const { segment } = useClinicSettings();
+  const isGym = segment.id === 'academia';
   const [form, setForm] = useState<ProfessionalInput>(EMPTY_FORM);
 
   useEffect(() => {
@@ -80,17 +81,20 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
     onOpenChange(false);
   };
 
+  const baseCouncils = isGym
+    ? PROFESSIONAL_COUNCILS.filter((council) => ['CREF', 'CRN', 'CREFITO'].includes(council.value))
+    : PROFESSIONAL_COUNCILS;
   const councilOptions =
-    form.council && !PROFESSIONAL_COUNCILS.some((c) => c.value === form.council)
-      ? [...PROFESSIONAL_COUNCILS, { value: form.council, label: form.council }]
-      : PROFESSIONAL_COUNCILS;
+    form.council && !baseCouncils.some((council) => council.value === form.council)
+      ? [...baseCouncils, { value: form.council, label: form.council }]
+      : baseCouncils;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Stethoscope className="h-5 w-5 text-primary" />
+            {isGym ? <User className="h-5 w-5 text-primary" /> : <Stethoscope className="h-5 w-5 text-primary" />}
             {professional ? 'Editar profissional' : 'Novo profissional'}
           </DialogTitle>
           <DialogDescription>
@@ -107,7 +111,7 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
               id="professional-name"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Dr. João Silva"
+              placeholder={isGym ? 'Ana Souza' : 'Dr. João Silva'}
             />
           </div>
 

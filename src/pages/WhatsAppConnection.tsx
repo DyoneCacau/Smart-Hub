@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { WHATSAPP_GUIDE_ID, WhatsAppSetupGuide } from '@/components/whatsapp/WhatsAppSetupGuide';
 import { WhatsAppHistoryCard } from '@/components/whatsapp/WhatsAppHistoryCard';
+import { useClinicSettings } from '@/hooks/useClinicSettings';
 import {
   DEFAULT_WHATSAPP_SETTINGS,
   useWhatsAppSettings,
@@ -65,10 +66,12 @@ export default function WhatsAppConnection() {
     sendTest,
     refreshHistory,
   } = useWhatsAppSettings();
+  const { segment } = useClinicSettings();
+  const place = segment.id === 'academia' ? 'academia' : 'clínica';
 
   if (!isSupabaseConfigured) {
     return (
-      <AppLayout title="Conectar API Oficial" description="Confirmações e lembretes automáticos pelo número da clínica">
+      <AppLayout title="Conectar API Oficial" description={`Confirmações e lembretes automáticos pelo número da ${place}`}>
         <Card>
           <CardContent className="p-6 text-sm text-muted-foreground">
             Os envios automáticos rodam no servidor e só funcionam com o app conectado ao Supabase.
@@ -80,7 +83,7 @@ export default function WhatsAppConnection() {
 
   if (setupMissing) {
     return (
-      <AppLayout title="Conectar API Oficial" description="Confirmações e lembretes automáticos pelo número da clínica">
+      <AppLayout title="Conectar API Oficial" description={`Confirmações e lembretes automáticos pelo número da ${place}`}>
         <Card className="border-amber-300 bg-amber-50">
           <CardContent className="flex items-start gap-3 p-6 text-sm">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
@@ -88,7 +91,7 @@ export default function WhatsAppConnection() {
               <p className="font-medium text-amber-900">Falta atualizar o banco de dados</p>
               <p className="text-amber-800">
                 Abra o SQL Editor do Supabase, cole o conteúdo de{' '}
-                <code className="font-mono">supabase/ATUALIZACAO_02_WHATSAPP_SURI.sql</code> e clique em Run. Depois
+                <code className="font-mono">supabase/ATUALIZACAO_02_WHATSAPP.sql</code> e clique em Run. Depois
                 recarregue esta página.
               </p>
             </div>
@@ -100,7 +103,7 @@ export default function WhatsAppConnection() {
 
   if (isLoading) {
     return (
-      <AppLayout title="Conectar API Oficial" description="Confirmações e lembretes automáticos pelo número da clínica">
+      <AppLayout title="Conectar API Oficial" description={`Confirmações e lembretes automáticos pelo número da ${place}`}>
         <p className="text-sm text-muted-foreground">Carregando…</p>
       </AppLayout>
     );
@@ -108,7 +111,7 @@ export default function WhatsAppConnection() {
 
   if (loadError) {
     return (
-      <AppLayout title="Conectar API Oficial" description="Confirmações e lembretes automáticos pelo número da clínica">
+      <AppLayout title="Conectar API Oficial" description={`Confirmações e lembretes automáticos pelo número da ${place}`}>
         <p className="text-sm text-destructive">Não foi possível carregar a configuração. Recarregue a página.</p>
       </AppLayout>
     );
@@ -146,6 +149,11 @@ function WhatsAppConnectionForm({
   onTest,
   onRefreshHistory,
 }: WhatsAppConnectionFormProps) {
+  const { segment } = useClinicSettings();
+  const isGym = segment.id === 'academia';
+  const place = isGym ? 'academia' : 'clínica';
+  const visit = isGym ? 'reserva' : 'consulta';
+  const visits = isGym ? 'reservas' : 'consultas';
   const [form, setForm] = useState<WhatsAppSettings>(() => withWebhookUrl(initial, singleWebhookUrl(initial)));
   const [saved, setSaved] = useState<WhatsAppSettings>(initial);
   const [saving, setSaving] = useState(false);
@@ -230,7 +238,7 @@ function WhatsAppConnectionForm({
   return (
     <AppLayout
       title="Conectar API Oficial"
-      description="Confirmações e lembretes automáticos pelo número da clínica"
+      description={`Confirmações e lembretes automáticos pelo número da ${place}`}
       actions={
         <Button onClick={() => void handleSave()} disabled={saving || !dirty}>
           {saving ? 'Salvando…' : 'Salvar'}
@@ -255,8 +263,8 @@ function WhatsAppConnectionForm({
                 </Badge>
               </div>
               <p className="text-sm text-muted-foreground">
-                O SmartHub chama o fluxo da API oficial e a mensagem sai pelo WhatsApp da clínica. Vale para
-                consultas criadas no Smart Hub e na Agenda.
+                O SmartHub chama o fluxo da API oficial e a mensagem sai pelo WhatsApp da {place}. Vale para
+                {visits} criadas no Smart Hub e na Agenda.
               </p>
             </div>
             <Switch
@@ -323,7 +331,7 @@ function WhatsAppConnectionForm({
             <MessageBlock
               icon={<CalendarCheck className="h-5 w-5" />}
               title={MESSAGE_TITLES.booking}
-              description="Enviada logo depois que a consulta é criada."
+              description={`Enviada logo depois que a ${visit} é criada.`}
               enabled={form.booking_enabled}
               onEnabledChange={(v) => update('booking_enabled', v)}
               action={testButton('booking')}
@@ -332,7 +340,7 @@ function WhatsAppConnectionForm({
             <MessageBlock
               icon={<BellRing className="h-5 w-5" />}
               title={MESSAGE_TITLES.day_before}
-              description="Enviada no dia anterior à consulta, a partir do horário escolhido."
+              description={`Enviada no dia anterior à ${visit}, a partir do horário escolhido.`}
               enabled={form.day_before_enabled}
               onEnabledChange={(v) => update('day_before_enabled', v)}
               action={testButton('day_before')}
@@ -351,7 +359,7 @@ function WhatsAppConnectionForm({
             <MessageBlock
               icon={<Clock className="h-5 w-5" />}
               title={MESSAGE_TITLES.same_day}
-              description="Enviada no dia da consulta, algumas horas antes do horário."
+              description={`Enviada no dia da ${visit}, algumas horas antes do horário.`}
               enabled={form.same_day_enabled}
               onEnabledChange={(v) => update('same_day_enabled', v)}
               action={testButton('same_day')}
@@ -405,8 +413,8 @@ function WhatsAppConnectionForm({
             )}
 
             <p className="text-xs text-muted-foreground">
-              Cada consulta recebe cada mensagem uma única vez. Quem agenda depois do horário do lembrete recebe só a
-              confirmação; se a consulta for remarcada, os lembretes valem para a nova data. Consultas canceladas não
+              Cada {visit} recebe cada mensagem uma única vez. Quem agenda depois do horário do lembrete recebe só a
+              confirmação; se a {visit} for remarcada, os lembretes valem para a nova data. {isGym ? 'Reservas' : 'Consultas'} canceladas não
               recebem lembrete.
             </p>
           </CardContent>

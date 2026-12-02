@@ -348,7 +348,7 @@ export default function ClinicSettings() {
                 id="establishment-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Ex.: Clínica Vida, Laboratório Central"
+                placeholder={segment.id === 'academia' ? 'Ex.: Academia Centro' : 'Ex.: Clínica Vida, Laboratório Central'}
               />
             </div>
           </CardContent>

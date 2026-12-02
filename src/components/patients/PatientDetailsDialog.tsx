@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { patientAge, patientInitials } from '@/lib/patientFormat';
 import { cn } from '@/lib/utils';
 import type { AgendaEntry, Patient } from '@/types/scheduling';
@@ -42,6 +43,10 @@ export function PatientDetailsDialog({
   onDelete,
   onWhatsApp,
 }: PatientDetailsDialogProps) {
+  const { segment } = useClinicSettings();
+  const isGym = segment.id === 'academia';
+  const visitLabel = isGym ? 'Reservas' : 'Consultas';
+  const emptyHistory = isGym ? 'Nenhuma reserva registrada' : 'Nenhuma consulta registrada';
   if (!patient) return null;
 
   const age = patientAge(patient.birth_date);
@@ -82,9 +87,9 @@ export function PatientDetailsDialog({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-1">
           <Tabs defaultValue="info" className="mt-2 space-y-4 pb-2">
-            <TabsList className="grid w-full grid-cols-3">
+            <TabsList className={cn('grid w-full', isGym ? 'grid-cols-2' : 'grid-cols-3')}>
               <TabsTrigger value="info">Informações</TabsTrigger>
-              <TabsTrigger value="clinical">Dados clínicos</TabsTrigger>
+              {isGym ? null : <TabsTrigger value="clinical">Dados clínicos</TabsTrigger>}
               <TabsTrigger value="history">Histórico ({appointments.length})</TabsTrigger>
             </TabsList>
 
@@ -126,10 +131,12 @@ export function PatientDetailsDialog({
                       <User className="h-4 w-4 text-muted-foreground" />
                       Idade: {age !== null ? `${age} anos` : '-'}
                     </p>
+                    {isGym ? null : (
                     <p className="flex items-center gap-3">
                       <ShieldCheck className="h-4 w-4 text-muted-foreground" />
                       Convênio: {patient.insurance || 'Não informado'}
                     </p>
+                    )}
                     <p className="flex items-center gap-3">
                       <Calendar className="h-4 w-4 text-muted-foreground" />
                       Cadastro: {format(parseISO(patient.created_at), 'dd/MM/yyyy')}
@@ -144,7 +151,7 @@ export function PatientDetailsDialog({
                   <CardContent>
                     <div className="grid grid-cols-2 gap-4 text-center sm:grid-cols-4">
                       {[
-                        { label: 'Consultas', value: appointments.length, className: 'text-primary' },
+                        { label: visitLabel, value: appointments.length, className: 'text-primary' },
                         { label: 'Realizadas', value: completed, className: 'text-emerald-600' },
                         { label: 'Agendadas', value: upcoming, className: 'text-amber-600' },
                         { label: 'Faltas', value: missed, className: 'text-orange-600' },
@@ -160,6 +167,7 @@ export function PatientDetailsDialog({
               </div>
             </TabsContent>
 
+            {isGym ? null : (
             <TabsContent value="clinical" className="mt-0 space-y-4">
               {patient.allergies.length > 0 && (
                 <Card className="border-destructive/50">
@@ -192,12 +200,13 @@ export function PatientDetailsDialog({
                 </CardContent>
               </Card>
             </TabsContent>
+            )}
 
             <TabsContent value="history" className="mt-0">
               {history.length === 0 ? (
                 <div className="py-8 text-center text-muted-foreground">
                   <Calendar className="mx-auto mb-3 h-12 w-12 opacity-50" />
-                  <p>Nenhuma consulta registrada</p>
+                  <p>{emptyHistory}</p>
                 </div>
               ) : (
                 <div className="space-y-3">

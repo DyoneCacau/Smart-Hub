@@ -12,14 +12,30 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'
-      AND pg_get_functiondef(p.oid) LIKE '%Suri%'
+      AND p.prokind = 'f'
   LOOP
-    def := pg_get_functiondef(r.oid);
+    BEGIN
+      def := pg_get_functiondef(r.oid);
+    EXCEPTION
+      WHEN OTHERS THEN
+        CONTINUE;
+    END;
+
+    IF def NOT LIKE '%Suri%' THEN
+      CONTINUE;
+    END IF;
+
     def := replace(def, 'A Suri não respondeu a tempo.', 'O WhatsApp não respondeu a tempo.');
     def := replace(def, 'Sem resposta da Suri.', 'Sem resposta do WhatsApp.');
     def := replace(def, 'Teste enviado para a Suri.', 'Teste enviado para o WhatsApp.');
     def := replace(def, 'Salve o link do webhook da Suri antes de testar.', 'Salve o link do webhook antes de testar.');
     def := replace(def, 'Suri', 'WhatsApp');
-    EXECUTE def;
+
+    BEGIN
+      EXECUTE def;
+    EXCEPTION
+      WHEN OTHERS THEN
+        RAISE NOTICE 'Função ignorada: %', SQLERRM;
+    END;
   END LOOP;
 END $$;

@@ -156,6 +156,10 @@ export const HubPublicView = memo(function HubPublicView({
   const handleClick = (button: SmartHubButton) => {
     const action = resolveClickAction(button.click_action, button.type);
     if (action === 'form') {
+      if (button.capture_config?.form_id) {
+        onButtonClick?.(button);
+        return;
+      }
       onOpenCaptureForm?.(button);
       return;
     }
@@ -185,7 +189,7 @@ export const HubPublicView = memo(function HubPublicView({
           <div key={`${block}-${index}`} className="relative">
             <HubBanner
               src={hub.banner_url}
-              alt={`Banner de ${hub.title || 'clínica'}`}
+              alt={`Banner de ${hub.title || 'estabelecimento'}`}
               primaryColor={primary}
               secondaryColor={visual.gradient_to || theme?.secondary_color || '#134E4A'}
               showUploadHint={preview}
@@ -217,7 +221,7 @@ export const HubPublicView = memo(function HubPublicView({
           >
             <HubLogo
               src={profileSrc}
-              alt={hub.title || 'Foto da clínica'}
+              alt={hub.title || 'Foto do estabelecimento'}
               className="h-24 w-24 border-4 border-background shadow-md"
             />
           </div>

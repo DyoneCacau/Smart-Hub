@@ -7,10 +7,12 @@ import {
   HubCaptureForm,
   PublishWorkflowCard,
 } from '@/components/smart-hub';
+import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { usePreviewSmartHub, useSmartHub } from '@/hooks/useSmartHub';
 import { Button } from '@/components/ui/button';
 import { ExternalLink } from 'lucide-react';
 import { resolveClickAction } from '@/services/smartHub';
+import { publicFormPath } from '@/hooks/useHubForms';
 import type { SmartHubButton } from '@/types/smartHub';
 
 export default function SmartHubPreview() {
@@ -25,6 +27,8 @@ export default function SmartHubPreview() {
     revertToDraft,
   } = useSmartHub();
   const { data, isLoading: loadingPreview, error, refetch } = usePreviewSmartHub(hub?.id);
+  const { segment } = useClinicSettings();
+  const visitor = segment.id === 'academia' ? 'aluno' : 'paciente';
   const [formOpen, setFormOpen] = useState(false);
   const [formButton, setFormButton] = useState<SmartHubButton | null>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -48,6 +52,11 @@ export default function SmartHubPreview() {
   const handleButtonClick = (button: SmartHubButton) => {
     const action = resolveClickAction(button.click_action, button.type);
     if (action === 'form') {
+      const formId = button.capture_config?.form_id;
+      if (formId && hub?.slug) {
+        window.open(publicFormPath(hub.slug, formId), '_blank', 'noopener,noreferrer');
+        return;
+      }
       setFormButton(button);
       setFormOpen(true);
       return;
@@ -61,7 +70,7 @@ export default function SmartHubPreview() {
   return (
     <SmartHubLayout
       title="Prévia"
-      description="Visualize a página como o paciente verá, antes de publicar."
+      description={`Visualize a página como o ${visitor} verá, antes de publicar.`}
       actions={
         hub?.status === 'published' && publicUrl ? (
           <Button variant="outline" size="sm" asChild>

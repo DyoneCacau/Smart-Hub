@@ -43,6 +43,7 @@ export default function Patients() {
   const { confirmWithPassword, passwordGate } = usePasswordGate();
   const clientSingular = segment.client?.singular ?? 'Paciente';
   const clientPlural = segment.client?.plural ?? 'Pacientes';
+  const isGym = segment.id === 'academia';
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -102,17 +103,17 @@ export default function Patients() {
   const handleSave = (data: PatientInput, id?: string) => {
     if (id) {
       updatePatient(id, data);
-      toast.success('Paciente atualizado com sucesso!');
+      toast.success(`${clientSingular} atualizado com sucesso!`);
     } else {
       createPatient(data);
-      toast.success('Paciente cadastrado com sucesso!');
+      toast.success(`${clientSingular} cadastrado com sucesso!`);
     }
   };
 
   const handleToggleStatus = (patient: Patient) => {
     const next = patient.status === 'active' ? 'inactive' : 'active';
     updatePatient(patient.id, { status: next });
-    toast.success(`Paciente ${next === 'active' ? 'ativado' : 'desativado'} com sucesso!`);
+    toast.success(`${clientSingular} ${next === 'active' ? 'ativado' : 'desativado'} com sucesso!`);
   };
 
   const handleDelete = async (patient: Patient) => {
@@ -135,7 +136,7 @@ export default function Patients() {
   const handleWhatsApp = (patient: Patient) => {
     const url = whatsappLink(patient.phone, `Olá, ${patient.name}!`);
     if (!url) {
-      toast.error('Paciente sem telefone válido cadastrado');
+      toast.error(`${clientSingular} sem telefone válido cadastrado`);
       return;
     }
     window.open(url, '_blank', 'noopener,noreferrer');
@@ -191,7 +192,11 @@ export default function Patients() {
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  placeholder="Buscar por nome, CPF, telefone, e-mail ou convênio..."
+                  placeholder={
+                    isGym
+                      ? 'Buscar por nome, CPF, telefone ou e-mail...'
+                      : 'Buscar por nome, CPF, telefone, e-mail ou convênio...'
+                  }
                   className="pl-10"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -213,7 +218,7 @@ export default function Patients() {
 
         {patients.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            Mostrando {filtered.length} de {patients.length} pacientes
+            Mostrando {filtered.length} de {patients.length} {clientPlural.toLowerCase()}
           </p>
         )}
 
@@ -261,7 +266,7 @@ export default function Patients() {
                             {patient.email}
                           </p>
                         )}
-                        {patient.insurance && (
+                        {!isGym && patient.insurance && (
                           <p className="flex items-center gap-2">
                             <ShieldCheck className="h-3.5 w-3.5" />
                             {patient.insurance}
@@ -271,7 +276,7 @@ export default function Patients() {
                           <Calendar className="h-3.5 w-3.5" />
                           Última visita: {lastVisit ? format(parseISO(lastVisit), 'dd/MM/yyyy') : '-'}
                         </p>
-                        {patient.allergies.length > 0 && (
+                        {!isGym && patient.allergies.length > 0 && (
                           <p className="flex items-center gap-2 text-destructive">
                             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                             <span className="truncate">Alergias: {patient.allergies.join(', ')}</span>

@@ -32,11 +32,11 @@ export function RequireAuth() {
   if (!user) {
     return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
   }
-  if (clinicLoading || accessLoading) return <FullScreenMessage>Carregando sua clínica…</FullScreenMessage>;
+  if (clinicLoading || accessLoading) return <FullScreenMessage>Carregando sua conta…</FullScreenMessage>;
   if (error) {
     return (
       <FullScreenMessage>
-        <p className="font-medium text-foreground">Não foi possível carregar sua clínica.</p>
+        <p className="font-medium text-foreground">Não foi possível carregar sua conta.</p>
         <p>
           Confira se o arquivo <code>supabase/SETUP_NOVO_PROJETO.sql</code> foi executado no SQL Editor do Supabase e
           recarregue a página.

@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useClinicSettings } from '@/hooks/useClinicSettings';
 import type { WhatsAppNotification } from '@/hooks/useWhatsAppSettings';
 import { cn } from '@/lib/utils';
 
@@ -35,6 +36,9 @@ interface WhatsAppHistoryCardProps {
 }
 
 export function WhatsAppHistoryCard({ history, isLoading, onRefresh }: WhatsAppHistoryCardProps) {
+  const { segment } = useClinicSettings();
+  const person = segment.client?.singular ?? 'Paciente';
+  const visit = segment.id === 'academia' ? 'reserva' : 'consulta';
   const [refreshing, setRefreshing] = useState(false);
 
   const handleRefresh = async () => {
@@ -63,7 +67,7 @@ export function WhatsAppHistoryCard({ history, isLoading, onRefresh }: WhatsAppH
           <p className="text-sm text-muted-foreground">Carregando…</p>
         ) : history.length === 0 ? (
           <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-            Nenhum envio ainda. Use “Enviar teste” ou crie uma consulta para ver aqui.
+            Nenhum envio ainda. Use “Enviar teste” ou crie uma {visit} para ver aqui.
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -72,7 +76,7 @@ export function WhatsAppHistoryCard({ history, isLoading, onRefresh }: WhatsAppH
                 <TableRow>
                   <TableHead>Quando</TableHead>
                   <TableHead>Mensagem</TableHead>
-                  <TableHead>Paciente</TableHead>
+                  <TableHead>{person}</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>

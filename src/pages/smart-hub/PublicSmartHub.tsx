@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { HubPublicView, HubCaptureForm, HubBookingWizard } from '@/components/smart-hub';
-import { usePublicSmartHub } from '@/hooks/useSmartHub';
+import { useAuth } from '@/hooks/useAuth';
+import { useClinic } from '@/hooks/useClinic';
+import { usePreviewSmartHub, usePublicSmartHub } from '@/hooks/useSmartHub';
 import { publicFormPath } from '@/hooks/useHubForms';
 import {
   AnalyticsService,
@@ -9,9 +12,29 @@ import {
   buildDestinationUrl,
   resolveClickAction,
   mergeCaptureConfig,
+  HubService,
+  normalizeSlug,
 } from '@/services/smartHub';
 import type { SmartHubButton } from '@/types/smartHub';
 import NotFound from '@/pages/NotFound';
+
+function HubUnavailable({ published }: { published: boolean }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-muted p-6">
+      <div className="max-w-md text-center">
+        <h1 className="mb-3 text-2xl font-semibold">Página não disponível</h1>
+        <p className="mb-4 text-muted-foreground">
+          {published
+            ? 'Este endereço existe, mas a conta está sem acesso público.'
+            : 'Este endereço não existe ou a página ainda não foi publicada.'}
+        </p>
+        <a href="/" className="text-primary underline">
+          Voltar ao início
+        </a>
+      </div>
+    </div>
+  );
+}
 
 function usePublicSeo(opts: {
   title?: string | null;
@@ -93,8 +116,19 @@ export default function PublicSmartHub() {
 
 function PublicSmartHubContent({ slug }: { slug?: string }) {
   const { data, isLoading, error } = usePublicSmartHub(slug);
+  const { user } = useAuth();
+  const { clinicId } = useClinic();
   const navigate = useNavigate();
   const hub = data?.hub;
+  const ownHubQuery = useQuery({
+    queryKey: ['smart-hub', clinicId],
+    queryFn: () => HubService.getByClinicId(clinicId!),
+    enabled: !!user && !!clinicId && !isLoading && !hub,
+  });
+  const ownHub = ownHubQuery.data;
+  const ownsThisSlug =
+    !!ownHub && !!slug && normalizeSlug(ownHub.slug) === normalizeSlug(slug);
+  const previewQuery = usePreviewSmartHub(ownsThisSlug ? ownHub.id : undefined);
   const [formOpen, setFormOpen] = useState(false);
   const [formButton, setFormButton] = useState<SmartHubButton | null>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -222,7 +256,7 @@ function PublicSmartHubContent({ slug }: { slug?: string }) {
     }
   };
 
-  if (isLoading) {
+  if (isLoading || (ownsThisSlug && previewQuery.isLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary" />
@@ -230,8 +264,37 @@ function PublicSmartHubContent({ slug }: { slug?: string }) {
     );
   }
 
+  const previewPayload = ownsThisSlug ? previewQuery.data : null;
+  if ((!data || !hub) && previewPayload?.hub) {
+    return (
+      <>
+        <div className="border-b bg-amber-50 px-4 py-3 text-center text-sm text-amber-950">
+          {ownHub?.status === 'published'
+            ? 'Esta conta está sem acesso público. A página abaixo só aparece para você.'
+            : 'Esta página ainda não foi publicada. O link público só funciona depois de publicar no Smart Hub. Abaixo está a prévia, visível só para você.'}{' '}
+          <Link to="/smart-hub/dashboard" className="font-medium underline">
+            Abrir o Smart Hub
+          </Link>
+        </div>
+        <HubPublicView
+          payload={previewPayload}
+          preview
+          onButtonClick={handleButtonClick}
+          onOpenCaptureForm={openForm}
+        />
+        <HubCaptureForm hub={previewPayload.hub} button={formButton} open={formOpen} onOpenChange={setFormOpen} />
+        <HubBookingWizard
+          hub={previewPayload.hub}
+          button={bookingButton}
+          open={bookingOpen}
+          onOpenChange={setBookingOpen}
+        />
+      </>
+    );
+  }
+
   if (error || !data || !hub) {
-    return <NotFound />;
+    return <HubUnavailable published={ownsThisSlug && ownHub?.status === 'published'} />;
   }
 
   return (

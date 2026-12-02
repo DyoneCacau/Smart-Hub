@@ -371,7 +371,7 @@ export function PermissionsPanel({ labels }: { labels: Record<string, string> })
             <DialogTitle>Adicionar pessoa</DialogTitle>
             <DialogDescription>
               Use o e-mail de quem já criou a conta e entrou pelo menos uma vez. Essa pessoa passa a abrir esta conta, e
-              não uma clínica vazia.
+              não um acesso vazio separado.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">

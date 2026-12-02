@@ -43,6 +43,8 @@ interface PatientFormDialogProps {
 
 export function PatientFormDialog({ open, onOpenChange, patient, existingPatients, onSave }: PatientFormDialogProps) {
   const { segment } = useClinicSettings();
+  const isGym = segment.id === 'academia';
+  const person = (segment.client?.singular ?? 'Paciente').toLowerCase();
   const [form, setForm] = useState<PatientInput>(EMPTY_FORM);
   const [newAllergy, setNewAllergy] = useState('');
 
@@ -92,7 +94,7 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
       return;
     }
     if (cpf && existingPatients.some((p) => p.id !== patient?.id && p.cpf === cpf)) {
-      toast.error('Já existe um paciente cadastrado com este CPF');
+      toast.error(`Já existe um ${person} cadastrado com este CPF`);
       return;
     }
 
@@ -119,10 +121,10 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserRound className="h-5 w-5 text-primary" />
-            {patient ? 'Editar paciente' : 'Novo paciente'}
+            {patient ? `Editar ${person}` : `Novo ${person}`}
           </DialogTitle>
           <DialogDescription>
-            {patient ? 'Atualize os dados do paciente' : `Cadastre um novo paciente ${segment.establishmentOf}`}
+            {patient ? `Atualize os dados do ${person}` : `Cadastre um novo ${person} ${segment.establishmentOf}`}
           </DialogDescription>
         </DialogHeader>
 
@@ -134,7 +136,7 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
                 id="patient-name"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Nome completo do paciente"
+                placeholder={`Nome completo do ${person}`}
               />
             </div>
 
@@ -191,6 +193,7 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
               />
             </div>
 
+            {isGym ? null : (
             <div className="space-y-2">
               <Label htmlFor="patient-insurance">Convênio</Label>
               <Input
@@ -206,6 +209,7 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
                 ))}
               </datalist>
             </div>
+            )}
 
             <div className="space-y-2">
               <Label>Status</Label>
@@ -221,6 +225,7 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
             </div>
           </div>
 
+          {isGym ? null : (
           <div className="space-y-2">
             <Label htmlFor="patient-allergy">Alergias</Label>
             <div className="flex gap-2">
@@ -253,7 +258,20 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
               </div>
             )}
           </div>
+          )}
 
+          {isGym ? (
+          <div className="space-y-2">
+            <Label htmlFor="patient-notes">Observações</Label>
+            <Textarea
+              id="patient-notes"
+              value={form.clinical_notes ?? ''}
+              onChange={(e) => setForm({ ...form, clinical_notes: e.target.value })}
+              placeholder="Anotações sobre o aluno, objetivo ou restrição de treino."
+              rows={4}
+            />
+          </div>
+          ) : (
           <div className="space-y-2">
             <Label htmlFor="patient-notes">Observações clínicas</Label>
             <Textarea
@@ -264,12 +282,13 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
               rows={4}
             />
           </div>
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit">{patient ? 'Salvar alterações' : 'Cadastrar paciente'}</Button>
+            <Button type="submit">{patient ? 'Salvar alterações' : `Cadastrar ${person}`}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

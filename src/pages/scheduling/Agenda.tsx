@@ -177,7 +177,7 @@ export default function Agenda() {
       const preparation = procedures.find((p) => p.id === apt.procedureId)?.preparation;
       const url = whatsappUrl(apt, preparation, establishmentName);
       if (!url) {
-        toast.error('Paciente sem telefone válido cadastrado');
+        toast.error(`${segment.client?.singular ?? 'Paciente'} sem telefone válido cadastrado`);
         return;
       }
       window.open(url, '_blank', 'noopener,noreferrer');

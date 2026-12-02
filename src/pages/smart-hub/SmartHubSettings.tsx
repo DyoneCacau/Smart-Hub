@@ -628,15 +628,15 @@ export default function SmartHubSettings() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="title">Nome público da clínica</Label>
+          <Label htmlFor="title">Nome público {segment.id === 'academia' ? 'da academia' : 'da clínica'}</Label>
           <Input
             id="title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Clínica Sorriso"
+            placeholder={segment.id === 'academia' ? 'Academia Centro' : 'Clínica Sorriso'}
           />
           <p className="text-xs text-muted-foreground">
-            Nome legível exibido no topo da página. Ex.: Clínica Sorriso — não é o endereço da URL.
+            Nome legível exibido no topo da página. Ex.: {segment.id === 'academia' ? 'Academia Centro' : 'Clínica Sorriso'} — não é o endereço da URL.
           </p>
         </div>
         <div className="space-y-2">

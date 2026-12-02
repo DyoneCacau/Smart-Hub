@@ -416,12 +416,18 @@ export default function Procedures() {
               />
             </div>
             <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="procedure-preparation">Orientações de preparo para o paciente</Label>
+              <Label htmlFor="procedure-preparation">
+                {segment.id === 'academia' ? 'Orientações para quem reserva' : 'Orientações de preparo para o paciente'}
+              </Label>
               <Textarea
                 id="procedure-preparation"
                 value={form.preparation || ''}
                 onChange={(event) => setForm({ ...form, preparation: event.target.value })}
-                placeholder="Ex.: Jejum de 8 horas. Aparece no agendamento e na mensagem de WhatsApp."
+                placeholder={
+                  segment.id === 'academia'
+                    ? 'Ex.: Levar toalha e tênis. Aparece na reserva e na mensagem de WhatsApp.'
+                    : 'Ex.: Jejum de 8 horas. Aparece no agendamento e na mensagem de WhatsApp.'
+                }
                 rows={2}
               />
             </div>
@@ -431,7 +437,11 @@ export default function Procedures() {
                 id="procedure-description"
                 value={form.description || ''}
                 onChange={(event) => setForm({ ...form, description: event.target.value })}
-                placeholder="Observações internas (não enviadas ao paciente)"
+                placeholder={
+                  segment.id === 'academia'
+                    ? 'Observações internas (não enviadas a quem reserva)'
+                    : 'Observações internas (não enviadas ao paciente)'
+                }
               />
             </div>
           </div>

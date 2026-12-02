@@ -18,12 +18,16 @@ import { DashboardStatsCard, PublishWorkflowCard, SmartHubLayout } from '@/compo
 import { useSmartHub } from '@/hooks/useSmartHub';
 import { useHubAnalytics } from '@/hooks/useHubAnalytics';
 import { useClinic } from '@/hooks/useClinic';
+import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { generateSlugFromTitle } from '@/services/smartHub';
 import { getClinicDisplayName } from '@/lib/utils';
 import { SMART_HUB_STATUS_LABELS } from '@/types/smartHub';
 
 export default function SmartHubDashboard() {
   const { clinic, clinicId, isLoading: clinicLoading } = useClinic();
+  const { segment } = useClinicSettings();
+  const isGym = segment.id === 'academia';
+  const place = isGym ? 'academia' : 'clínica';
   const {
     hub,
     publicUrl,
@@ -68,7 +72,7 @@ export default function SmartHubDashboard() {
     return (
       <SmartHubLayout title="Dashboard">
         <div className="rounded-lg border border-dashed p-12 text-center text-muted-foreground">
-          Selecione uma clínica no menu lateral para gerenciar o Smart Hub.
+          Selecione um estabelecimento no menu lateral para gerenciar o Smart Hub.
         </div>
       </SmartHubLayout>
     );
@@ -78,7 +82,7 @@ export default function SmartHubDashboard() {
     return (
       <SmartHubLayout
         title="Dashboard"
-        description="Crie a página pública da sua clínica"
+        description={`Crie a página pública da sua ${place}`}
         actions={
           <Button onClick={openCreateDialog}>
             <Plus className="mr-2 h-4 w-4" />
@@ -101,12 +105,12 @@ export default function SmartHubDashboard() {
             <DialogHeader>
               <DialogTitle>Criar Smart Hub</DialogTitle>
               <DialogDescription>
-                Defina o nome público e o endereço da página (ex.: /hub/minha-clinica).
+                Defina o nome público e o endereço da página (ex.: /hub/{isGym ? 'minha-academia' : 'minha-clinica'}).
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
               <div className="space-y-2">
-                <Label htmlFor="title">Nome público da clínica</Label>
+                <Label htmlFor="title">Nome público da {place}</Label>
                 <Input
                   id="title"
                   value={title}
@@ -115,7 +119,7 @@ export default function SmartHubDashboard() {
                     setTitle(next);
                     if (!slugTouched) setSlug(generateSlugFromTitle(next));
                   }}
-                  placeholder="Clínica Sorriso"
+                  placeholder={isGym ? 'Academia Centro' : 'Clínica Sorriso'}
                 />
                 <p className="text-xs text-muted-foreground">
                   Este nome aparece no topo da página pública. Não é o endereço da URL.
@@ -130,7 +134,7 @@ export default function SmartHubDashboard() {
                     setSlugTouched(true);
                     setSlug(e.target.value);
                   }}
-                  placeholder="clinica-sorriso"
+                  placeholder={isGym ? 'academia-centro' : 'clinica-sorriso'}
                 />
                 <p className="text-xs text-muted-foreground">
                   Apenas o caminho da URL. Pode editar sem alterar o nome público.
@@ -181,7 +185,7 @@ export default function SmartHubDashboard() {
   return (
     <SmartHubLayout
       title="Dashboard"
-      description="Central inteligente de conversão da clínica"
+      description={`Central inteligente de conversão da ${place}`}
       actions={
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" asChild>
@@ -191,12 +195,18 @@ export default function SmartHubDashboard() {
             <Copy className="mr-2 h-4 w-4" />
             Copiar URL
           </Button>
-          <Button size="sm" asChild>
-            <a href={publicUrl || '#'} target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="mr-2 h-4 w-4" />
-              Abrir página
-            </a>
-          </Button>
+          {hub.status === 'published' && publicUrl ? (
+            <Button size="sm" asChild>
+              <a href={publicUrl} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="mr-2 h-4 w-4" />
+                Abrir página
+              </a>
+            </Button>
+          ) : (
+            <Button size="sm" asChild>
+              <Link to="/smart-hub/previa">Ver prévia</Link>
+            </Button>
+          )}
         </div>
       }
     >
@@ -205,6 +215,11 @@ export default function SmartHubDashboard() {
           <p className="text-xs text-muted-foreground">URL pública</p>
           <p className="truncate font-mono text-sm">{publicUrl}</p>
           <p className="mt-1 truncate text-sm font-medium">{hub.title}</p>
+          {hub.status === 'published' ? null : (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Esse link só abre para os visitantes depois de publicar. Enquanto estiver em rascunho, use a prévia.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" asChild>

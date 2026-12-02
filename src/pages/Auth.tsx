@@ -89,7 +89,7 @@ export default function Auth() {
         <CardHeader className="items-center text-center">
           <img src="/logo-192.png" alt="" className="mb-2 h-20 w-20" width={80} height={80} />
           <CardTitle className="text-2xl">SmartHub</CardTitle>
-          <CardDescription>Agenda, cadastros e Smart Hub da sua clínica</CardDescription>
+          <CardDescription>Agenda, cadastros e página pública do seu estabelecimento</CardDescription>
         </CardHeader>
         <CardContent>
           {confirmEmailFor ? (

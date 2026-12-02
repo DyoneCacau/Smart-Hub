@@ -30,7 +30,7 @@ export async function validatePublishReadiness(
   const items: PublishReadinessItem[] = [
     {
       id: 'title',
-      label: 'Informe o nome público da clínica',
+      label: 'Informe o nome público',
       ok: Boolean(hub.title?.trim()),
       href: '/smart-hub/configuracoes',
     },
