@@ -636,11 +636,31 @@ export default function SmartHubSettings() {
       />
 
       <Tabs value={settingsTab} onValueChange={setSettingsTab}>
-        <TabsList className="h-auto w-full flex-wrap justify-start">
-          <TabsTrigger value="pagina">Página</TabsTrigger>
-          <TabsTrigger value="visual">Visual</TabsTrigger>
-          <TabsTrigger value="agenda">Agenda</TabsTrigger>
-          <TabsTrigger value="mais">Mais</TabsTrigger>
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl border-2 border-primary/40 bg-primary/10 p-1.5 shadow-sm sm:grid-cols-4">
+          <TabsTrigger
+            value="pagina"
+            className="rounded-lg px-3 py-2.5 text-sm font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow"
+          >
+            Página
+          </TabsTrigger>
+          <TabsTrigger
+            value="visual"
+            className="rounded-lg px-3 py-2.5 text-sm font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow"
+          >
+            Visual
+          </TabsTrigger>
+          <TabsTrigger
+            value="agenda"
+            className="rounded-lg px-3 py-2.5 text-sm font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow"
+          >
+            Agenda
+          </TabsTrigger>
+          <TabsTrigger
+            value="mais"
+            className="rounded-lg px-3 py-2.5 text-sm font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow"
+          >
+            Mais
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="pagina" className="space-y-6">
