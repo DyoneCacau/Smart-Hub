@@ -27,6 +27,7 @@ export type SmartHubButtonVisualVariant =
   | 'simple'
   | 'icon_card'
   | 'image_card'
+  | 'flag'
   | 'horizontal_card'
   | 'featured_card'
   | 'list_item'
@@ -491,6 +492,7 @@ export const SMART_HUB_VARIANT_LABELS: Record<SmartHubButtonVisualVariant, strin
   simple: 'Botão simples',
   icon_card: 'Card com ícone',
   image_card: 'Card com imagem',
+  flag: 'Bandeira',
   horizontal_card: 'Card horizontal',
   featured_card: 'Card destacado',
   list_item: 'Item de lista',

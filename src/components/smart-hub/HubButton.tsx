@@ -5,6 +5,7 @@ import type { SmartHubButton } from '@/types/smartHub';
 import { buildDestinationUrl } from '@/services/smartHub/buttonDestinations';
 import { resolveDisplayTextColor } from '@/services/smartHub/imageUtils';
 import { resolveButtonIconComponent } from './buttonIconOptions';
+import { accentFromBackground, decodeFlagColors } from '@/lib/buttonFlagStyle';
 
 interface HubButtonProps {
   button: SmartHubButton;
@@ -31,7 +32,8 @@ export const HubButton = memo(function HubButton({
   radiusClass = 'rounded-xl',
   autoFixContrast = true,
 }: HubButtonProps) {
-  const bg = button.background_color || defaultBg || undefined;
+  const decodedFlag = decodeFlagColors(button.background_color);
+  const bg = decodedFlag?.background || button.background_color || defaultBg || undefined;
   const rawFg = button.text_color || defaultFg || undefined;
   const color =
     autoFixContrast && bg
@@ -68,6 +70,45 @@ export const HubButton = memo(function HubButton({
       onClick(button);
     }
   };
+
+  if (variant === 'flag' || decodedFlag) {
+    const flagBg = decodedFlag?.background || bg || '#111827';
+    const flagAccent = decodedFlag?.accent || accentFromBackground(flagBg);
+    return (
+      <a
+        href={href}
+        target={openInNewTab ? '_blank' : undefined}
+        rel="noopener noreferrer"
+        onClick={handleClick}
+        aria-label={button.title}
+        className={cn(
+          'relative flex w-full items-center gap-3 overflow-hidden rounded-2xl px-3 py-2.5 text-left shadow-md transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 min-h-[76px]',
+          className,
+        )}
+        style={{ backgroundColor: flagBg, color }}
+      >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -right-2 top-0 h-[150%] w-28"
+          style={{ background: flagAccent, clipPath: 'ellipse(58% 72% at 82% 18%)' }}
+        />
+        <span className="relative z-10 flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white shadow-sm ring-2 ring-white">
+          {button.image ? (
+            <img src={button.image} alt={imageAlt} className="h-full w-full object-cover" loading="lazy" />
+          ) : (
+            <span className="text-slate-700">
+              <TypeIcon type={button.icon || button.type} />
+            </span>
+          )}
+        </span>
+        <div className="relative z-10 min-w-0 flex-1">
+          <div className="truncate text-base font-bold leading-tight">{button.title}</div>
+          {button.subtitle ? <div className="truncate text-sm opacity-80">{button.subtitle}</div> : null}
+        </div>
+        <ChevronRight className="relative z-10 h-5 w-5 shrink-0 opacity-90" aria-hidden />
+      </a>
+    );
+  }
 
   if (variant === 'info' || button.type === 'info') {
     return (

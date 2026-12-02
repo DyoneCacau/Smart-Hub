@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -28,6 +28,13 @@ import {
   ButtonIconPicker,
 } from '@/components/smart-hub';
 import { BUTTON_FIELD_HELP } from '@/components/smart-hub/buttonEditorCopy';
+import {
+  accentFromBackground,
+  colorsFromImage,
+  decodeFlagColors,
+  encodeFlagColors,
+  flagPaletteForSegment,
+} from '@/lib/buttonFlagStyle';
 import { isPublicBookingEnabled } from '@/components/smart-hub/buttonIntentOptions';
 import { useSmartHub } from '@/hooks/useSmartHub';
 import { useHubButtons } from '@/hooks/useHubButtons';
@@ -175,6 +182,7 @@ const emptyForm = {
   track_click: true,
   background_color: '',
   text_color: '',
+  flag_accent: '',
 };
 
 type FormState = typeof emptyForm;
@@ -201,6 +209,8 @@ export default function SmartHubButtons() {
   const [editing, setEditing] = useState<SmartHubButton | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [samplingColors, setSamplingColors] = useState(false);
+  const imageFileRef = useRef<File | null>(null);
 
   const readinessQuery = useQuery({
     queryKey: ['smart-hub-booking-readiness', clinicId, hub?.visual_config?.booking_pick],
@@ -229,6 +239,7 @@ export default function SmartHubButtons() {
 
   const openCreate = () => {
     setEditing(null);
+    imageFileRef.current = null;
     setForm({ ...emptyForm, order_index: buttons.length });
     setOpen(true);
   };
@@ -241,6 +252,8 @@ export default function SmartHubButtons() {
     });
     if (!ok) return;
     const action = buttonAction(btn) ?? 'booking';
+    const flag = decodeFlagColors(btn.background_color);
+    imageFileRef.current = null;
     setEditing(btn);
     setForm({
       action,
@@ -250,15 +263,16 @@ export default function SmartHubButtons() {
       whatsapp_message: btn.whatsapp_message || '',
       title: btn.title,
       subtitle: btn.subtitle || '',
-      visual_variant: (btn.visual_variant as SmartHubButtonVisualVariant) || 'simple',
+      visual_variant: flag ? 'flag' : (btn.visual_variant as SmartHubButtonVisualVariant) || 'simple',
       icon: btn.icon || '',
       image: btn.image || '',
       image_alt: btn.image_alt || '',
       visible: btn.visible,
       order_index: btn.order_index,
       track_click: btn.track_click,
-      background_color: btn.background_color || '',
+      background_color: flag?.background || btn.background_color || '',
       text_color: btn.text_color || '',
+      flag_accent: flag?.accent || '',
     });
     setOpen(true);
   };
@@ -310,6 +324,10 @@ export default function SmartHubButtons() {
     }
 
     const action = ACTIONS[form.action];
+    const isFlag = form.visual_variant === 'flag';
+    const segmentPalette = flagPaletteForSegment(segment.id);
+    const flagBackground = form.background_color || segmentPalette.background;
+    const flagAccent = form.flag_accent || accentFromBackground(flagBackground);
     const payload = {
       title: form.title.trim(),
       subtitle: form.subtitle.trim() || null,
@@ -328,15 +346,15 @@ export default function SmartHubButtons() {
           : form.action === 'link' || form.action === 'location'
             ? { open_in_new_tab: true }
             : {},
-      visual_variant: form.visual_variant,
+      visual_variant: isFlag ? 'horizontal_card' : form.visual_variant,
       icon: form.icon || null,
       image: form.image || null,
       image_alt: form.image_alt || null,
       visible: form.visible,
       order_index: editing ? Number(form.order_index) || 0 : buttons.length,
       track_click: form.track_click,
-      background_color: form.background_color || null,
-      text_color: form.text_color || null,
+      background_color: isFlag ? encodeFlagColors(flagBackground, flagAccent) : form.background_color || null,
+      text_color: isFlag ? form.text_color || segmentPalette.text : form.text_color || null,
       status: 'active' as const,
     };
 
@@ -353,6 +371,7 @@ export default function SmartHubButtons() {
       toast.error('Abra o Smart Hub antes de enviar a imagem.');
       return;
     }
+    imageFileRef.current = file;
     setUploadingImage(true);
     try {
       const asset = await AssetService.upload(clinicId, hub.id, file, {
@@ -381,6 +400,7 @@ export default function SmartHubButtons() {
   };
 
   const handleButtonImageRemove = async () => {
+    imageFileRef.current = null;
     setForm((f) => ({ ...f, image: '' }));
     if (editing?.id) {
       await updateButton.mutateAsync({ id: editing.id, image: null });
@@ -395,6 +415,50 @@ export default function SmartHubButtons() {
     });
   };
 
+  const applySegmentFlag = () => {
+    const palette = flagPaletteForSegment(segment.id);
+    setForm((f) => ({
+      ...f,
+      visual_variant: 'flag',
+      background_color: palette.background,
+      text_color: palette.text,
+      flag_accent: palette.accent,
+    }));
+  };
+
+  const applyImageFlag = async () => {
+    const source = imageFileRef.current || form.image;
+    if (!source) {
+      toast.error('Envie uma imagem para usar as cores dela.');
+      return;
+    }
+    setSamplingColors(true);
+    try {
+      const palette = await colorsFromImage(source);
+      setForm((f) => ({
+        ...f,
+        visual_variant: 'flag',
+        background_color: palette.background,
+        text_color: palette.text,
+        flag_accent: palette.accent,
+      }));
+      toast.success('Cores da imagem aplicadas no estilo bandeira.');
+    } catch {
+      toast.error('Não consegui ler as cores desta imagem. Envie o arquivo de novo.');
+    } finally {
+      setSamplingColors(false);
+    }
+  };
+
+  const previewPalette = flagPaletteForSegment(segment.id);
+  const previewBackground =
+    form.visual_variant === 'flag'
+      ? encodeFlagColors(
+          form.background_color || previewPalette.background,
+          form.flag_accent || previewPalette.accent,
+        )
+      : form.background_color || '#0F766E';
+
   const previewModel = {
     title: form.title,
     subtitle: form.subtitle,
@@ -406,8 +470,8 @@ export default function SmartHubButtons() {
     icon: form.icon,
     image: form.image,
     image_alt: form.image_alt,
-    background_color: form.background_color || '#0F766E',
-    text_color: form.text_color || '#FFFFFF',
+    background_color: previewBackground,
+    text_color: form.visual_variant === 'flag' ? form.text_color || previewPalette.text : form.text_color || '#FFFFFF',
   };
 
   const bookingCard = (
@@ -510,7 +574,10 @@ export default function SmartHubButtons() {
       )}
     </div>
   );
-  const showImageNow = form.visual_variant === 'image_card' || form.visual_variant === 'horizontal_card';
+  const showImageNow =
+    form.visual_variant === 'image_card' ||
+    form.visual_variant === 'horizontal_card' ||
+    form.visual_variant === 'flag';
 
   const formFields = (
     <div className="space-y-5">
@@ -701,9 +768,24 @@ export default function SmartHubButtons() {
           <FieldHelpLabel label="Variante visual" help={BUTTON_FIELD_HELP.visual_variant} />
           <Select
             value={form.visual_variant}
-            onValueChange={(v) =>
-              setForm((f) => ({ ...f, visual_variant: v as SmartHubButtonVisualVariant }))
-            }
+            onValueChange={(v) => {
+              if (v === 'flag') {
+                const palette = flagPaletteForSegment(segment.id);
+                setForm((f) =>
+                  f.visual_variant === 'flag'
+                    ? f
+                    : {
+                        ...f,
+                        visual_variant: 'flag',
+                        background_color: palette.background,
+                        text_color: palette.text,
+                        flag_accent: palette.accent,
+                      },
+                );
+                return;
+              }
+              setForm((f) => ({ ...f, visual_variant: v as SmartHubButtonVisualVariant }));
+            }}
           >
             <SelectTrigger>
               <SelectValue />
@@ -716,6 +798,26 @@ export default function SmartHubButtons() {
               ))}
             </SelectContent>
           </Select>
+        </div>
+        <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+          <p className="text-sm font-medium">Estilo bandeira</p>
+          <p className="text-xs text-muted-foreground">
+            Logo redonda, título, subtítulo e um recorte colorido na ponta. Use as cores de {segment.label} ou as cores da imagem enviada.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={applySegmentFlag}>
+              Cores do segmento
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!form.image || samplingColors}
+              onClick={() => void applyImageFlag()}
+            >
+              {samplingColors ? 'Lendo a imagem…' : 'Cores da imagem'}
+            </Button>
+          </div>
         </div>
         {showImageNow ? imageFields : null}
         <div className="grid gap-4 sm:grid-cols-2">

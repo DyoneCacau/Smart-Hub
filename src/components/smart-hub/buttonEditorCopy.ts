@@ -113,6 +113,11 @@ export const VARIANT_HELP: Record<
       'Exibe uma imagem junto ao texto. Recomendado para procedimentos, tratamentos, serviços ou campanhas.',
     badge: 'Ideal para procedimentos',
   },
+  flag: {
+    description:
+      'Faixa com a logo redonda, título, subtítulo e um recorte colorido. As cores seguem o segmento ou a imagem enviada.',
+    badge: 'Estilo por segmento',
+  },
   horizontal_card: {
     description:
       'Combina imagem, título e subtítulo em uma faixa horizontal. Ideal quando a imagem faz parte da comunicação.',
