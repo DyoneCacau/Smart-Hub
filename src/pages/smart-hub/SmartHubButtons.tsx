@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -35,6 +35,7 @@ import {
   encodeFlagColors,
   flagPaletteForSegment,
 } from '@/lib/buttonFlagStyle';
+import { ensureHubFonts, hubFontFamily } from '@/lib/hubFonts';
 import { isPublicBookingEnabled } from '@/components/smart-hub/buttonIntentOptions';
 import { useSmartHub } from '@/hooks/useSmartHub';
 import { useHubButtons } from '@/hooks/useHubButtons';
@@ -194,6 +195,11 @@ export default function SmartHubButtons() {
   const place = isGym ? 'academia' : 'clínica';
   const { user } = useAuth();
   const { hub, isLoading, updateHub } = useSmartHub();
+  const buttonFont = hubFontFamily(hub?.visual_config?.button_font);
+
+  useEffect(() => {
+    ensureHubFonts([hub?.visual_config?.button_font]);
+  }, [hub?.visual_config?.button_font]);
   const {
     buttons,
     isLoading: loadingButtons,
@@ -854,7 +860,7 @@ export default function SmartHubButtons() {
       </div>
 
       <div className="lg:hidden">
-        <ButtonEditorPreview model={previewModel} showActualColors />
+        <ButtonEditorPreview model={previewModel} showActualColors fontFamily={buttonFont} />
       </div>
 
       <div className="grid gap-4 rounded-lg border px-3 py-3 sm:grid-cols-2">
@@ -1008,7 +1014,7 @@ export default function SmartHubButtons() {
             <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
               <div className="min-w-0">{formFields}</div>
               <div className="hidden min-w-0 lg:sticky lg:top-0 lg:block lg:self-start">
-                <ButtonEditorPreview model={previewModel} showActualColors />
+                <ButtonEditorPreview model={previewModel} showActualColors fontFamily={buttonFont} />
               </div>
             </div>
           </div>

@@ -14,6 +14,8 @@ interface HubButtonProps {
   defaultBg?: string;
   defaultFg?: string;
   radiusClass?: string;
+  /** `font-family` do título e do subtítulo do botão. */
+  fontFamily?: string;
   /** Quando true (padrão), corrige contraste só na tela se a combinação salva for ilegível. */
   autoFixContrast?: boolean;
 }
@@ -30,6 +32,7 @@ export const HubButton = memo(function HubButton({
   defaultBg,
   defaultFg,
   radiusClass = 'rounded-xl',
+  fontFamily,
   autoFixContrast = true,
 }: HubButtonProps) {
   const decodedFlag = decodeFlagColors(button.background_color);
@@ -85,7 +88,7 @@ export const HubButton = memo(function HubButton({
           'relative flex w-full items-center gap-3 overflow-hidden rounded-2xl px-3 py-2.5 text-left shadow-md transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 min-h-[76px]',
           className,
         )}
-        style={{ backgroundColor: flagBg, color }}
+        style={{ backgroundColor: flagBg, color, fontFamily }}
       >
         <span
           aria-hidden
@@ -118,7 +121,7 @@ export const HubButton = memo(function HubButton({
           radiusClass,
           className
         )}
-        style={{ backgroundColor: bg, color }}
+        style={{ backgroundColor: bg, color, fontFamily }}
       >
         <div className="font-semibold">{button.title}</div>
         {button.subtitle && <div className="mt-1 text-sm opacity-80">{button.subtitle}</div>}
@@ -139,7 +142,7 @@ export const HubButton = memo(function HubButton({
           radiusClass,
           className
         )}
-        style={{ backgroundColor: bg || '#fff', color }}
+        style={{ backgroundColor: bg || '#fff', color, fontFamily }}
       >
         {button.image ? (
           <img
@@ -180,7 +183,7 @@ export const HubButton = memo(function HubButton({
           radiusClass,
           className
         )}
-        style={{ backgroundColor: bg, color }}
+        style={{ backgroundColor: bg, color, fontFamily }}
       >
         {button.image ? (
           <img
@@ -215,7 +218,7 @@ export const HubButton = memo(function HubButton({
         radiusClass,
         className
       )}
-      style={{ backgroundColor: bg, color }}
+      style={{ backgroundColor: bg, color, fontFamily }}
     >
       <div className="flex min-w-0 items-center gap-3">
         {(button.icon || button.image) &&

@@ -148,6 +148,10 @@ export interface SmartHubVisualConfig {
   content_align?: 'left' | 'center' | 'right';
   max_width?: 'sm' | 'md' | 'lg';
   font_weight_title?: 'normal' | 'medium' | 'semibold' | 'bold';
+  /** Fonte do nome da página. `padrao` ou vazio usa a fonte da página. */
+  title_font?: string;
+  /** Fonte de todos os botões da página. */
+  button_font?: string;
   border_radius?: 'none' | 'md' | 'lg' | 'xl' | 'full';
   shadow_style?: 'none' | 'sm' | 'md' | 'lg';
   spacing?: 'compact' | 'normal' | 'relaxed';

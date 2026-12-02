@@ -10,6 +10,8 @@ interface HubHeaderProps {
   showLogo?: boolean;
   /** Cor do nome na página. */
   textColor?: string;
+  /** `font-family` do nome e do subtítulo. */
+  fontFamily?: string;
   className?: string;
 }
 
@@ -20,6 +22,7 @@ export const HubHeader = memo(function HubHeader({
   logoUrl,
   showLogo = true,
   textColor,
+  fontFamily,
   className,
 }: HubHeaderProps) {
   if (!title && !subtitle && !description && !(showLogo && logoUrl)) return null;
@@ -31,12 +34,16 @@ export const HubHeader = memo(function HubHeader({
         {title && (
           <h1
             className="text-2xl font-bold tracking-tight sm:text-3xl"
-            style={{ color: textColor || '#111111' }}
+            style={{ color: textColor || '#111111', fontFamily }}
           >
             {title}
           </h1>
         )}
-        {subtitle && <p className="text-base text-muted-foreground sm:text-lg">{subtitle}</p>}
+        {subtitle && (
+          <p className="text-base text-muted-foreground sm:text-lg" style={{ fontFamily }}>
+            {subtitle}
+          </p>
+        )}
         {description && (
           <p className="mx-auto max-w-xl text-sm text-muted-foreground sm:text-base">{description}</p>
         )}

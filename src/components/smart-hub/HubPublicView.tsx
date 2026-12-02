@@ -1,4 +1,4 @@
-import { memo, useMemo, type CSSProperties } from 'react';
+import { memo, useEffect, useMemo, type CSSProperties } from 'react';
 import { HubBanner } from './HubBanner';
 import { HubHeader } from './HubHeader';
 import { HubGrid } from './HubGrid';
@@ -19,6 +19,7 @@ import { buildDestinationUrl } from '@/services/smartHub/buttonDestinations';
 import { resolveClickAction } from '@/services/smartHub/captureDefaults';
 import { ensureBannerBlock } from '@/lib/smartHubLayout';
 import { cn } from '@/lib/utils';
+import { ensureHubFonts, hubFontFamily } from '@/lib/hubFonts';
 
 interface HubPublicViewProps {
   payload: PublicSmartHubPayload;
@@ -65,6 +66,12 @@ export const HubPublicView = memo(function HubPublicView({
   const buttons = payload.buttons ?? [];
   const theme = payload.theme;
   const visual: SmartHubVisualConfig = mergeVisualConfig(hub.style_preset, hub.visual_config);
+  const titleFont = hubFontFamily(visual.title_font);
+  const buttonFont = hubFontFamily(visual.button_font);
+
+  useEffect(() => {
+    ensureHubFonts([visual.title_font, visual.button_font]);
+  }, [visual.title_font, visual.button_font]);
 
   const primary = hub.primary_color || theme?.primary_color || visual.button_bg_color || '#0F766E';
   const textColor = visual.text_color || theme?.text_color || '#111111';
@@ -236,6 +243,7 @@ export const HubPublicView = memo(function HubPublicView({
             logoUrl={hasLogoBlock ? null : hub.logo_url}
             showLogo={!hasLogoBlock}
             textColor={titleColor}
+            fontFamily={titleFont}
             className={align}
           />
         );
@@ -247,6 +255,7 @@ export const HubPublicView = memo(function HubPublicView({
             description={hub.description}
             showLogo={false}
             textColor={titleColor}
+            fontFamily={titleFont}
             className={align}
           />
         );
@@ -257,6 +266,7 @@ export const HubPublicView = memo(function HubPublicView({
             phone={whatsappPrimary?.url || hub.whatsapp_number || whatsappHref}
             message={whatsappPrimary?.whatsapp_message || undefined}
             label={whatsappPrimary?.title || 'Falar no WhatsApp'}
+            fontFamily={buttonFont}
             onClick={(e) => {
               e.preventDefault();
               if (whatsappPrimary) handleClick(whatsappPrimary);
@@ -276,6 +286,7 @@ export const HubPublicView = memo(function HubPublicView({
             defaultBg={visual.button_bg_color || primary}
             defaultFg={visual.button_text_color || '#FFFFFF'}
             radiusClass={rClass}
+            fontFamily={buttonFont}
           />
         );
       case 'social':

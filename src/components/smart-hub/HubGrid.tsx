@@ -14,6 +14,7 @@ interface HubGridProps {
   defaultBg?: string;
   defaultFg?: string;
   radiusClass?: string;
+  fontFamily?: string;
 }
 
 export const HubGrid = memo(function HubGrid({
@@ -26,6 +27,7 @@ export const HubGrid = memo(function HubGrid({
   defaultBg,
   defaultFg,
   radiusClass,
+  fontFamily,
 }: HubGridProps) {
   if (!buttons.length) {
     if (!showEmpty) return null;
@@ -53,6 +55,7 @@ export const HubGrid = memo(function HubGrid({
           defaultBg={defaultBg}
           defaultFg={defaultFg}
           radiusClass={radiusClass}
+          fontFamily={fontFamily}
         />
       ))}
     </div>

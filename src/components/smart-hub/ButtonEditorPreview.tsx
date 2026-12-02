@@ -42,6 +42,7 @@ interface ButtonEditorPreviewProps {
   className?: string;
   /** Na edição, mostra as cores escolhidas (mesmo com contraste ruim). */
   showActualColors?: boolean;
+  fontFamily?: string;
 }
 
 /** Prévia compacta do botão — sem painel lateral de configuração. */
@@ -49,6 +50,7 @@ export function ButtonEditorPreview({
   model,
   className,
   showActualColors = true,
+  fontFamily,
 }: ButtonEditorPreviewProps) {
   const action = resolveClickAction(model.click_action, model.type);
   void action;
@@ -96,6 +98,7 @@ export function ButtonEditorPreview({
             defaultBg={model.background_color || '#0F766E'}
             defaultFg={model.text_color || '#FFFFFF'}
             autoFixContrast={!showActualColors}
+            fontFamily={fontFamily}
           />
         </div>
       </div>

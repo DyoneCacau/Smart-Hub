@@ -7,6 +7,7 @@ interface HubWhatsAppButtonProps {
   message?: string;
   label?: string;
   className?: string;
+  fontFamily?: string;
   onClick?: (e: MouseEvent<HTMLAnchorElement>) => void;
 }
 
@@ -28,6 +29,7 @@ export const HubWhatsAppButton = memo(function HubWhatsAppButton({
   message,
   label = 'Falar no WhatsApp',
   className,
+  fontFamily,
   onClick,
 }: HubWhatsAppButtonProps) {
   if (!phone) return null;
@@ -39,6 +41,7 @@ export const HubWhatsAppButton = memo(function HubWhatsAppButton({
       rel="noopener noreferrer"
       aria-label={label}
       onClick={onClick}
+      style={{ fontFamily }}
       className={cn(
         'mx-auto flex w-full max-w-lg items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3.5 font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 min-h-[44px]',
         className

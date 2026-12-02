@@ -67,6 +67,7 @@ import { useSubscription } from '@/hooks/useSubscription';
 import { useClinicStaffOptions } from '@/hooks/useClinicStaffOptions';
 import { CRM_STAGES } from '@/types/crm';
 import { parseChargeAmount } from '@/lib/roomRental';
+import { HUB_FONT_OPTIONS, ensureHubFonts, hubFontFamily } from '@/lib/hubFonts';
 import { normalizePixKey, pixCopiaECola } from '@/lib/pixBrCode';
 import { PixCharge } from '@/components/smart-hub/PixCharge';
 const STYLE_PRESET_KEYS = Object.keys(SMART_HUB_STYLE_PRESET_LABELS) as SmartHubStylePreset[];
@@ -150,6 +151,10 @@ export default function SmartHubSettings() {
   const [previewDevice, setPreviewDevice] = useState<SmartHubPreviewDevice>('mobile');
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
+
+  useEffect(() => {
+    ensureHubFonts(HUB_FONT_OPTIONS.map((font) => font.id));
+  }, []);
 
   useEffect(() => {
     if (!hub) return;
@@ -333,7 +338,11 @@ export default function SmartHubSettings() {
     setStylePreset(preset);
     setPrimaryColor(cfg.primary_color);
     setSecondaryColor(cfg.secondary_color);
-    setVisualConfig({ ...cfg.visual_config });
+    setVisualConfig((prev) => ({
+      ...cfg.visual_config,
+      title_font: prev.title_font,
+      button_font: prev.button_font,
+    }));
   };
 
   const restoreTemplateColors = () => {
@@ -833,6 +842,55 @@ export default function SmartHubSettings() {
             fallback={STYLE_PRESETS[stylePreset]?.visual_config.border_color || '#E2E8F0'}
             onChange={(v) => patchVisual({ border_color: v })}
           />
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label>Fonte do título</Label>
+            <Select
+              value={
+                visualConfig.title_font && HUB_FONT_OPTIONS.some((font) => font.id === visualConfig.title_font)
+                  ? visualConfig.title_font
+                  : 'padrao'
+              }
+              onValueChange={(v) => patchVisual({ title_font: v })}
+            >
+              <SelectTrigger style={{ fontFamily: hubFontFamily(visualConfig.title_font) }}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                {HUB_FONT_OPTIONS.map((font) => (
+                  <SelectItem key={font.id} value={font.id} style={{ fontFamily: hubFontFamily(font.id) }}>
+                    {font.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">Vale para o nome da página.</p>
+          </div>
+          <div className="space-y-2">
+            <Label>Fonte dos botões</Label>
+            <Select
+              value={
+                visualConfig.button_font && HUB_FONT_OPTIONS.some((font) => font.id === visualConfig.button_font)
+                  ? visualConfig.button_font
+                  : 'padrao'
+              }
+              onValueChange={(v) => patchVisual({ button_font: v })}
+            >
+              <SelectTrigger style={{ fontFamily: hubFontFamily(visualConfig.button_font) }}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                {HUB_FONT_OPTIONS.map((font) => (
+                  <SelectItem key={`btn-${font.id}`} value={font.id} style={{ fontFamily: hubFontFamily(font.id) }}>
+                    {font.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">Vale para o texto de todos os botões.</p>
+          </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
