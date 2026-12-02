@@ -37,6 +37,23 @@ function isEmpty(value: string | string[] | undefined): boolean {
   return Array.isArray(value) ? value.length === 0 : !value?.trim();
 }
 
+function answerText(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? value.join(' ') : (value ?? '');
+}
+
+/** A pergunta já pede o nome ou o WhatsApp, então o campo fixo não deve aparecer de novo. */
+function questionRole(question: FormQuestion): 'name' | 'phone' | null {
+  const label = question.label
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (/\b(whatsapp|telefone|celular|fone)\b/.test(label) || /numero de contato/.test(label)) return 'phone';
+  if (/\bnome\b/.test(label) && !/\b(empresa|clinica|negocio|empreendimento|estabelecimento|segmento)\b/.test(label)) {
+    return 'name';
+  }
+  return null;
+}
+
 export default function PublicHubForm() {
   const { slug, form: formRef } = useParams<{ slug: string; form: string }>();
   const { data, isLoading, error } = usePublicHubForm(slug, formRef);
@@ -80,6 +97,8 @@ export default function PublicHubForm() {
   const { hub, form } = data;
   const accent = hub.primary_color || '#0F766E';
   const logo = hub.logo_url || hub.profile_url;
+  const nameQuestion = form.questions.find((question) => questionRole(question) === 'name');
+  const phoneQuestion = form.questions.find((question) => questionRole(question) === 'phone');
 
   const setAnswer = (id: string, value: string | string[]) => {
     setAnswers((prev) => ({ ...prev, [id]: value }));
@@ -99,8 +118,10 @@ export default function PublicHubForm() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setErrorMessage(null);
-    if (!name.trim()) return focusQuestion('__name');
-    if (phone.replace(/\D/g, '').length < 10) return focusQuestion('__phone');
+    const leadName = (nameQuestion ? answerText(answers[nameQuestion.id]) : name).trim();
+    const leadPhone = phoneQuestion ? answerText(answers[phoneQuestion.id]) : phone;
+    if (!leadName) return focusQuestion(nameQuestion?.id ?? '__name');
+    if (leadPhone.replace(/\D/g, '').length < 10) return focusQuestion(phoneQuestion?.id ?? '__phone');
     const missing = form.questions.find((q) => q.required && isEmpty(answers[q.id]));
     if (missing) return focusQuestion(missing.id);
 
@@ -109,8 +130,8 @@ export default function PublicHubForm() {
       const result = await submitHubForm({
         hub_slug: hub.slug,
         form: form.id,
-        name: name.trim(),
-        phone,
+        name: leadName,
+        phone: leadPhone,
         email: form.ask_email ? email.trim() : undefined,
         answers,
         website,
@@ -125,6 +146,8 @@ export default function PublicHubForm() {
         setErrorMessage(SUBMIT_ERRORS[code] ?? 'Não foi possível enviar. Tente novamente.');
         return;
       }
+      setName(leadName);
+      setPhone(leadPhone);
       setDone(result);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -191,6 +214,7 @@ export default function PublicHubForm() {
               </div>
             ) : (
               <form className="space-y-5" onSubmit={(e) => void handleSubmit(e)} noValidate>
+                {nameQuestion ? null : (
                 <Field id="__name" label="Seu nome" required invalid={invalidId === '__name'}>
                   <Input
                     id="f-__name"
@@ -203,6 +227,8 @@ export default function PublicHubForm() {
                     }}
                   />
                 </Field>
+                )}
+                {phoneQuestion ? null : (
                 <Field id="__phone" label="WhatsApp com DDD" required invalid={invalidId === '__phone'}>
                   <Input
                     id="f-__phone"
@@ -216,6 +242,7 @@ export default function PublicHubForm() {
                     }}
                   />
                 </Field>
+                )}
                 {form.ask_email ? (
                   <Field id="__email" label="E-mail" invalid={invalidId === '__email'}>
                     <Input
