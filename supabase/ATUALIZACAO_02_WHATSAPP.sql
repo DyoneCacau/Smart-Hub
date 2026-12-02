@@ -1,13 +1,13 @@
 -- ============================================================================
--- ATUALIZAÇÃO 02 — WhatsApp automático via Suri
+-- ATUALIZAÇÃO 02 — WhatsApp automático
 --
 -- Rode no SQL Editor do Supabase (pode rodar mais de uma vez).
 --
--- O SmartHub chama o webhook de gatilho de um fluxo da Suri:
+-- O SmartHub chama o webhook de gatilho de um fluxo do WhatsApp:
 --   * ao criar uma consulta (confirmação do agendamento);
 --   * na véspera, a partir do horário configurado;
 --   * no dia, X horas antes da consulta.
--- O fluxo da Suri responde chamando smart_hub_appointment_reply (confirmar,
+-- O fluxo do WhatsApp responde chamando smart_hub_appointment_reply (confirmar,
 -- cancelar ou pedir para remarcar) com o token enviado no webhook.
 -- ============================================================================
 
@@ -15,7 +15,7 @@ CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 CREATE EXTENSION IF NOT EXISTS pg_cron;
 
 -- ---------------------------------------------------------------------------
--- Consultas: token público (vai para a Suri) e resposta do paciente
+-- Consultas: token público (vai para o WhatsApp) e resposta do paciente
 -- ---------------------------------------------------------------------------
 ALTER TABLE public.appointments
   ADD COLUMN IF NOT EXISTS public_token UUID NOT NULL DEFAULT gen_random_uuid(),
@@ -100,7 +100,7 @@ REVOKE ALL ON public.whatsapp_notifications FROM anon, authenticated;
 GRANT SELECT ON public.whatsapp_notifications TO authenticated;
 
 -- ---------------------------------------------------------------------------
--- Payload enviado à Suri (chaves planas: @Integrations.<id>.nome etc.)
+-- Payload enviado ao WhatsApp (chaves planas: @Integrations.<id>.nome etc.)
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.whatsapp_appointment_payload(p_appointment_id UUID, p_kind TEXT)
 RETURNS JSONB
@@ -294,7 +294,7 @@ BEGIN
         http_status = r.status_code,
         error = CASE
           WHEN r.status_code BETWEEN 200 AND 299 THEN NULL
-          WHEN r.timed_out THEN 'A Suri não respondeu a tempo.'
+          WHEN r.timed_out THEN 'O WhatsApp não respondeu a tempo.'
           ELSE left(COALESCE(NULLIF(r.error_msg, ''), r.content, 'Erro HTTP ' || r.status_code), 300)
         END,
         updated_at = now()
@@ -306,7 +306,7 @@ BEGIN
   END;
 
   UPDATE public.whatsapp_notifications
-  SET status = 'error', error = 'Sem resposta da Suri.', updated_at = now()
+  SET status = 'error', error = 'Sem resposta do WhatsApp.', updated_at = now()
   WHERE status = 'queued' AND created_at < now() - INTERVAL '30 minutes';
 
   RETURN v_count;
@@ -388,7 +388,7 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- Resposta do paciente (chamada pela "Requisição HTTP" do fluxo da Suri)
+-- Resposta do paciente (chamada pela "Requisição HTTP" do fluxo do WhatsApp)
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.smart_hub_appointment_reply(p_token TEXT, p_action TEXT)
 RETURNS JSONB
@@ -538,7 +538,7 @@ BEGIN
   );
 
   RETURN jsonb_build_object('ok', v_id IS NOT NULL, 'id', v_id,
-    'mensagem', CASE WHEN v_id IS NULL THEN 'Não foi possível enviar o teste.' ELSE 'Teste enviado para a Suri.' END);
+    'mensagem', CASE WHEN v_id IS NULL THEN 'Não foi possível enviar o teste.' ELSE 'Teste enviado para o WhatsApp.' END);
 END;
 $$;
 

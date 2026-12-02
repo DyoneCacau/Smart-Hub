@@ -10,10 +10,10 @@
 -- 3. Página pública do formulário + envio: cada resposta vira um card no Kanban.
 -- 4. O formulário padrão do Smart Hub (smart_hub_leads) também passa a cair no Kanban.
 -- 5. Botões podem apontar para um formulário (capture_config.form_id).
--- 6. Lead novo no Kanban → Suri manda WhatsApp (mesmo fluxo, evento new_lead).
+-- 6. Lead novo no Kanban → o WhatsApp é enviado (mesmo fluxo, evento new_lead).
 -- 7. Link de recebimento de leads (Meta Lead Ads via Zapier/Make/n8n/Pluga).
 --
--- Requer as atualizações 02 (WhatsApp/Suri) e 03 (superadmin) já executadas.
+-- Requer as atualizações 02 (WhatsApp) e 03 (superadmin) já executadas.
 -- ============================================================================
 
 -- ---------------------------------------------------------------------------
@@ -499,7 +499,7 @@ AS $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- 6. Lead novo → WhatsApp pela Suri (evento new_lead no mesmo webhook)
+-- 6. Lead novo → WhatsApp (evento new_lead no mesmo webhook)
 -- ---------------------------------------------------------------------------
 
 ALTER TABLE public.clinic_whatsapp_settings
@@ -511,7 +511,7 @@ ALTER TABLE public.whatsapp_notifications
   ADD CONSTRAINT whatsapp_notifications_kind_check
   CHECK (kind IN ('booking', 'day_before', 'same_day', 'test', 'new_lead'));
 
--- Todas as mensagens usam o mesmo fluxo da Suri; o lead novo reaproveita o link.
+-- Todas as mensagens usam o mesmo fluxo do WhatsApp; o lead novo reaproveita o link.
 CREATE OR REPLACE FUNCTION public.whatsapp_webhook_url(
   p_settings public.clinic_whatsapp_settings,
   p_kind TEXT,
@@ -627,7 +627,7 @@ BEGIN
   SELECT * INTO v_settings FROM public.clinic_whatsapp_settings WHERE clinic_id = p_clinic_id;
   v_url := CASE WHEN FOUND THEN public.whatsapp_webhook_url(v_settings, p_kind, true) END;
   IF v_url IS NULL THEN
-    RETURN jsonb_build_object('ok', false, 'mensagem', 'Salve o link do webhook da Suri antes de testar.');
+    RETURN jsonb_build_object('ok', false, 'mensagem', 'Salve o link do webhook antes de testar.');
   END IF;
 
   IF (SELECT count(*) FROM public.whatsapp_notifications
@@ -674,7 +674,7 @@ BEGIN
   v_id := public.whatsapp_post(p_clinic_id, NULL, 'test', v_url, v_payload);
 
   RETURN jsonb_build_object('ok', v_id IS NOT NULL, 'id', v_id,
-    'mensagem', CASE WHEN v_id IS NULL THEN 'Não foi possível enviar o teste.' ELSE 'Teste enviado para a Suri.' END);
+    'mensagem', CASE WHEN v_id IS NULL THEN 'Não foi possível enviar o teste.' ELSE 'Teste enviado para o WhatsApp.' END);
 END;
 $$;
 

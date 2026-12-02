@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { SURI_GUIDE_ID, SuriSetupGuide } from '@/components/whatsapp/SuriSetupGuide';
+import { WHATSAPP_GUIDE_ID, WhatsAppSetupGuide } from '@/components/whatsapp/WhatsAppSetupGuide';
 import { WhatsAppHistoryCard } from '@/components/whatsapp/WhatsAppHistoryCard';
 import {
   DEFAULT_WHATSAPP_SETTINGS,
@@ -26,7 +26,7 @@ const URL_PATTERN = /^https:\/\/\S+$/;
 
 const URL_FIELDS = ['booking_webhook_url', 'day_before_webhook_url', 'same_day_webhook_url'] as const;
 
-/** Um único fluxo da Suri recebe as três mensagens e separa pelo campo `evento`. */
+/** Um único fluxo recebe as três mensagens e separa pelo campo `evento`. */
 function singleWebhookUrl(settings: WhatsAppSettings): string | null {
   return URL_FIELDS.map((field) => settings[field]?.trim()).find(Boolean) ?? null;
 }
@@ -52,7 +52,7 @@ const MESSAGE_TITLES: Record<WhatsAppMessageKind, string> = {
   new_lead: 'Boas-vindas ao lead novo',
 };
 
-export default function WhatsAppSuri() {
+export default function WhatsAppConnection() {
   const {
     settings,
     leadSupported,
@@ -115,7 +115,7 @@ export default function WhatsAppSuri() {
   }
 
   return (
-    <WhatsAppSuriForm
+    <WhatsAppConnectionForm
       initial={settings ?? DEFAULT_WHATSAPP_SETTINGS}
       leadSupported={leadSupported}
       history={history}
@@ -127,7 +127,7 @@ export default function WhatsAppSuri() {
   );
 }
 
-interface WhatsAppSuriFormProps {
+interface WhatsAppConnectionFormProps {
   initial: WhatsAppSettings;
   leadSupported: boolean;
   history: ReturnType<typeof useWhatsAppSettings>['history'];
@@ -137,7 +137,7 @@ interface WhatsAppSuriFormProps {
   onRefreshHistory: () => Promise<void>;
 }
 
-function WhatsAppSuriForm({
+function WhatsAppConnectionForm({
   initial,
   leadSupported,
   history,
@@ -145,7 +145,7 @@ function WhatsAppSuriForm({
   onSave,
   onTest,
   onRefreshHistory,
-}: WhatsAppSuriFormProps) {
+}: WhatsAppConnectionFormProps) {
   const [form, setForm] = useState<WhatsAppSettings>(() => withWebhookUrl(initial, singleWebhookUrl(initial)));
   const [saved, setSaved] = useState<WhatsAppSettings>(initial);
   const [saving, setSaving] = useState(false);
@@ -165,7 +165,7 @@ function WhatsAppSuriForm({
     const url = next.booking_webhook_url;
     if (url && !URL_PATTERN.test(url)) return 'O link do webhook precisa começar com https://';
     const anyEnabled = (Object.keys(ENABLED_FIELD) as WhatsAppMessageKind[]).some((kind) => next[ENABLED_FIELD[kind]]);
-    if (next.is_active && anyEnabled && !url) return 'Cole o link do webhook da Suri ou desligue os envios.';
+    if (next.is_active && anyEnabled && !url) return 'Cole o link do webhook ou desligue os envios.';
     return null;
   };
 
@@ -195,7 +195,7 @@ function WhatsAppSuriForm({
       return;
     }
     if (!webhookUrl.trim()) {
-      toast.error('Cole o link do webhook da Suri antes de testar.');
+      toast.error('Cole o link do webhook antes de testar.');
       return;
     }
     if (dirty) {
@@ -255,7 +255,7 @@ function WhatsAppSuriForm({
                 </Badge>
               </div>
               <p className="text-sm text-muted-foreground">
-                O SmartHub chama o fluxo da Suri e a Suri envia a mensagem pelo WhatsApp conectado nela. Vale para
+                O SmartHub chama o fluxo da API oficial e a mensagem sai pelo WhatsApp da clínica. Vale para
                 consultas criadas no Smart Hub e na Agenda.
               </p>
             </div>
@@ -271,7 +271,7 @@ function WhatsAppSuriForm({
           <CardHeader className="flex flex-col gap-4 space-y-0 sm:flex-row sm:items-end sm:justify-between">
             <div className="space-y-1.5">
               <CardTitle className="text-lg">Mensagens</CardTitle>
-              <CardDescription>Todas as mensagens chamam o mesmo fluxo da Suri.</CardDescription>
+              <CardDescription>Todas as mensagens chamam o mesmo fluxo da API oficial.</CardDescription>
             </div>
             <div className="w-full space-y-1.5 sm:w-56">
               <Label htmlFor="test-phone">Telefone para testes</Label>
@@ -288,17 +288,17 @@ function WhatsAppSuriForm({
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label htmlFor="suri-webhook">Link do webhook da Suri (gatilho do fluxo)</Label>
+                <Label htmlFor="whatsapp-webhook">Link do webhook (gatilho do fluxo)</Label>
                 <button
                   type="button"
                   className="text-xs font-medium text-primary hover:underline"
-                  onClick={() => document.getElementById(SURI_GUIDE_ID)?.scrollIntoView({ behavior: 'smooth' })}
+                  onClick={() => document.getElementById(WHATSAPP_GUIDE_ID)?.scrollIntoView({ behavior: 'smooth' })}
                 >
                   Onde encontro esse link?
                 </button>
               </div>
               <Input
-                id="suri-webhook"
+                id="whatsapp-webhook"
                 type="url"
                 inputMode="url"
                 placeholder="https://….azurewebsites.net/flow/hook?type=1000&channelId=…&flowId=…"
@@ -307,7 +307,7 @@ function WhatsAppSuriForm({
                 className="font-mono text-xs"
               />
               <p className="text-xs text-muted-foreground">
-                O mesmo link recebe todas as mensagens. No fluxo da Suri, use o campo{' '}
+                O mesmo link recebe todas as mensagens. No fluxo, use o campo{' '}
                 <code className="font-mono">evento</code> para escolher o modelo: <code className="font-mono">booking</code>{' '}
                 (confirmação), <code className="font-mono">day_before</code> (véspera),{' '}
                 <code className="font-mono">same_day</code> (no dia) ou <code className="font-mono">new_lead</code> (lead
@@ -397,7 +397,7 @@ function WhatsAppSuriForm({
               <section className="flex items-start gap-3 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
                 <UserPlus className="mt-0.5 h-5 w-5 shrink-0" />
                 <p>
-                  Para a Suri mandar mensagem aos leads novos do Kanban (formulários e anúncios da Meta), rode{' '}
+                  Para o WhatsApp mandar mensagem aos leads novos do Kanban (formulários e anúncios da Meta), rode{' '}
                   <code className="font-mono">supabase/ATUALIZACAO_05_KANBAN_FORMULARIOS.sql</code> no SQL Editor do
                   Supabase e recarregue a página.
                 </p>
@@ -412,7 +412,7 @@ function WhatsAppSuriForm({
           </CardContent>
         </Card>
 
-        <SuriSetupGuide />
+        <WhatsAppSetupGuide />
 
         <WhatsAppHistoryCard history={history} isLoading={historyLoading} onRefresh={onRefreshHistory} />
       </div>

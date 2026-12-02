@@ -287,7 +287,7 @@ export default function Crm() {
             </Link>
             <Link to="/whatsapp" className="inline-flex items-center gap-1 hover:text-foreground">
               <MessageCircle className="h-3.5 w-3.5" />
-              Mensagem automática da Suri para lead novo
+              Mensagem automática de WhatsApp para lead novo
             </Link>
           </div>
 

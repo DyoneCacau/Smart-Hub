@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { supabasePublicKey, supabasePublicUrl } from '@/integrations/supabase/client';
 import { CopyField } from './CopyField';
 
-export const SURI_GUIDE_ID = 'guia-suri';
+export const WHATSAPP_GUIDE_ID = 'guia-whatsapp';
 
 const PAYLOAD_FIELDS: { key: string; description: string }[] = [
   { key: 'primeiro_nome', description: 'Primeiro nome do paciente' },
@@ -88,18 +88,18 @@ function FieldRow({ field, children }: { field: string; children: React.ReactNod
   );
 }
 
-export function SuriSetupGuide() {
+export function WhatsAppSetupGuide() {
   const [identifier, setIdentifier] = useState('smarthub');
   const id = identifier.trim() || 'smarthub';
   const macro = (key: string) => `@Integrations.${id}.${key}`;
   const replyUrl = `${supabasePublicUrl}/rest/v1/rpc/smart_hub_appointment_reply`;
 
   return (
-    <Card id={SURI_GUIDE_ID} className="scroll-mt-24">
+    <Card id={WHATSAPP_GUIDE_ID} className="scroll-mt-24">
       <CardHeader>
-        <CardTitle className="text-lg">Passo a passo: como ligar a Suri ao SmartHub</CardTitle>
+        <CardTitle className="text-lg">Passo a passo: como ligar o WhatsApp ao SmartHub</CardTitle>
         <CardDescription>
-          Faça uma vez só. Um único fluxo da Suri recebe todas as mensagens (confirmação, véspera, dia e lead novo).
+          Faça uma vez só. Um único fluxo recebe todas as mensagens (confirmação, véspera, dia e lead novo).
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6 text-sm">
@@ -108,8 +108,8 @@ export function SuriSetupGuide() {
           <div className="space-y-1">
             <p className="font-medium">De onde vem o link do webhook?</p>
             <p>
-              Quem gera o link é a <strong>Suri</strong>, dentro de um <strong>fluxo</strong>. Você copia o link de lá e
-              cola aqui no SmartHub, no campo <strong>Link do webhook da Suri</strong>.
+              Quem gera o link é o painel da <strong>API oficial</strong>, dentro de um <strong>fluxo</strong>. Você
+              copia o link de lá e cola aqui no SmartHub, no campo <strong>Link do webhook</strong>.
             </p>
           </div>
         </div>
@@ -118,15 +118,15 @@ export function SuriSetupGuide() {
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
             <strong>Não use</strong> o campo <strong>Webhook</strong> que fica em <strong>Configurações › Geral</strong>{' '}
-            na Suri (aquele com new-contact, message-received…). Ele serve para a Suri avisar outros sistemas e não é
+            do painel (aquele com new-contact, message-received…). Ele serve para avisar outros sistemas e não é
             usado aqui: pode deixar vazio.
           </p>
         </div>
 
         <ol className="list-decimal space-y-5 pl-5">
-          <Step title="Crie os modelos de mensagem na Suri">
+          <Step title="Crie os modelos de mensagem">
             <p>
-              Na Suri, vá em <strong>Configurações › Modelos de Mensagem › Novo Modelo</strong>. Marque{' '}
+              No painel da API oficial, vá em <strong>Configurações › Modelos de Mensagem › Novo Modelo</strong>. Marque{' '}
               <strong>Mensagem Template do WhatsApp</strong>, categoria <strong>Utilidade</strong>, e adicione os botões
               de resposta rápida <strong>Confirmar</strong>, <strong>Remarcar</strong> e <strong>Cancelar</strong>.
               Crie um modelo para cada mensagem (pode copiar os textos abaixo). A Meta leva de alguns minutos a algumas
@@ -153,7 +153,7 @@ export function SuriSetupGuide() {
 
           <Step title="Crie o fluxo e o gatilho de webhook">
             <p>
-              Na barra lateral da Suri, clique em <strong>Fluxos</strong> (ícone de organograma) e crie um fluxo novo,
+              Na barra lateral, clique em <strong>Fluxos</strong> (ícone de organograma) e crie um fluxo novo,
               por exemplo “SmartHub – Lembretes”. No painel do gatilho (à esquerda), desça até{' '}
               <strong>WEBHOOKS</strong>, clique para adicionar um webhook e preencha exatamente assim:
             </p>
@@ -172,11 +172,11 @@ export function SuriSetupGuide() {
                 <div className="space-y-1">
                   <CopyField value={id} />
                   <div className="flex items-center gap-2">
-                    <Label htmlFor="suri-identifier" className="shrink-0 text-xs font-normal">
-                      Usou outro nome na Suri? Digite aqui:
+                    <Label htmlFor="whatsapp-identifier" className="shrink-0 text-xs font-normal">
+                      Usou outro identificador? Digite aqui:
                     </Label>
                     <Input
-                      id="suri-identifier"
+                      id="whatsapp-identifier"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value.replace(/[^\w]/g, ''))}
                       className="h-8 font-mono text-xs"
@@ -196,11 +196,11 @@ export function SuriSetupGuide() {
 
           <Step title="Salve o fluxo e copie o link para o SmartHub">
             <p>
-              Salve o fluxo. A Suri mostra o link do webhook no mesmo bloco, parecido com{' '}
+              Salve o fluxo. O painel mostra o link do webhook no mesmo bloco, parecido com{' '}
               <code className="font-mono text-foreground [overflow-wrap:anywhere]">
                 https://….azurewebsites.net/flow/hook?type=1000&amp;channelId=…&amp;flowId=…
               </code>
-              . Copie esse link, cole no campo <strong>Link do webhook da Suri</strong> no topo desta página e clique em{' '}
+              . Copie esse link, cole no campo <strong>Link do webhook</strong> no topo desta página e clique em{' '}
               <strong>Salvar</strong>.
             </p>
           </Step>

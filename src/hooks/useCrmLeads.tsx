@@ -182,7 +182,7 @@ export function useCrmLeadMutations() {
           owner_user_id: input.owner_user_id || user.id,
           patient_id: input.patient_id ?? null,
           lost_reason: input.lost_reason?.trim() || null,
-          // Card criado à mão: a Suri não manda a mensagem de "lead novo".
+          // Card criado à mão: não dispara a mensagem de lead novo.
           created_by: user.id,
         })
         .select(LEAD_COLUMNS)

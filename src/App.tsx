@@ -23,7 +23,7 @@ import SmartHubForms from "@/pages/smart-hub/SmartHubForms";
 import PublicHubForm from "@/pages/smart-hub/PublicHubForm";
 import Crm from "@/pages/Crm";
 import Integrations from "@/pages/Integrations";
-import WhatsAppSuri from "@/pages/WhatsAppSuri";
+import WhatsAppConnection from "@/pages/WhatsAppConnection";
 import SetPassword from "@/pages/SetPassword";
 import SuperAdmin from "@/pages/admin/SuperAdmin";
 import { MarketingCrm, MarketingCampaigns, MarketingLandingPages, MarketingAnalytics } from "@/pages/marketing/MarketingPlaceholders";
@@ -98,7 +98,7 @@ export default function App() {
               <Route path="/crm" element={<Navigate to="/kanban" replace />} />
               <Route path="/integracoes" element={<Integrations />} />
               <Route element={<RequireFeature feature="whatsapp" />}>
-                <Route path="/whatsapp" element={<WhatsAppSuri />} />
+                <Route path="/whatsapp" element={<WhatsAppConnection />} />
               </Route>
               <Route path="/marketing/crm" element={<MarketingCrm />} />
               <Route path="/marketing/campanhas" element={<MarketingCampaigns />} />

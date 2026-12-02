@@ -76,7 +76,7 @@ export function LeadInboxDialog({ open, onOpenChange }: LeadInboxDialogProps) {
           <DialogDescription>
             Quem preencher o formulário do anúncio (Facebook ou Instagram) cai direto na coluna{' '}
             <strong>Novo</strong> deste Kanban, com as respostas. Se a mensagem de lead novo estiver ligada na
-            aba Conectar API Oficial, a Suri já manda o WhatsApp para ele.
+            aba Conectar API Oficial, o WhatsApp já é enviado para ele.
           </DialogDescription>
         </DialogHeader>
 
@@ -195,8 +195,8 @@ export function LeadInboxDialog({ open, onOpenChange }: LeadInboxDialogProps) {
             <div className="space-y-2 rounded-lg border p-3">
               <p className="text-sm font-medium">Testar o link agora</p>
               <p className="text-xs text-muted-foreground">
-                Cria um lead de teste no Kanban. Use o seu WhatsApp: se a mensagem de lead novo estiver ligada, a Suri
-                manda a mensagem para você.
+                Cria um lead de teste no Kanban. Use o seu WhatsApp: se a mensagem de lead novo estiver ligada, ela
+                chega para você.
               </p>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input

@@ -17,7 +17,7 @@ const WHATSAPP_KIND_LABELS: Record<WhatsAppNotification['kind'], string> = {
 
 const STATUS_STYLES: Record<WhatsAppNotification['status'], { label: string; className: string }> = {
   queued: { label: 'Na fila', className: 'border-amber-200 bg-amber-50 text-amber-700' },
-  sent: { label: 'Entregue à Suri', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+  sent: { label: 'Entregue ao WhatsApp', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
   error: { label: 'Erro', className: 'border-red-200 bg-red-50 text-red-700' },
 };
 
@@ -51,7 +51,7 @@ export function WhatsAppHistoryCard({ history, isLoading, onRefresh }: WhatsAppH
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
         <div className="space-y-1.5">
           <CardTitle className="text-lg">Histórico de envios</CardTitle>
-          <CardDescription>Últimos 30 envios para a Suri. Atualiza sozinho a cada 30 segundos.</CardDescription>
+          <CardDescription>Últimos 30 envios. Atualiza sozinho a cada 30 segundos.</CardDescription>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => void handleRefresh()} disabled={refreshing}>
           <RefreshCw className={cn('mr-2 h-4 w-4', refreshing && 'animate-spin')} />
