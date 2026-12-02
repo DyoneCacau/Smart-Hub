@@ -18,7 +18,6 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { joinPersonName, splitPersonName } from '@/lib/personName';
 import { useClinic } from '@/hooks/useClinic';
-import { useMyClinic } from '@/hooks/useMyClinic';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { useClinicSpaces } from '@/hooks/useClinicSpaces';
@@ -34,13 +33,12 @@ const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export default function ClinicSettings() {
   const navigate = useNavigate();
-  const { user, profile, refreshProfile, isSuperAdmin } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const savedPerson = splitPersonName(profile?.name);
   const [firstName, setFirstName] = useState(savedPerson.first);
   const [lastName, setLastName] = useState(savedPerson.last);
   const [savingName, setSavingName] = useState(false);
   const { clinicId } = useClinic();
-  const { clinic } = useMyClinic();
   const { can } = usePermissions();
   const { hub } = useSmartHub();
   const spaces = useClinicSpaces();
@@ -262,9 +260,7 @@ export default function ClinicSettings() {
     setPixRevealed(true);
   };
 
-  const canManageAccess = isSuperAdmin || (!!user?.id && clinic?.owner_id === user.id);
   const showPaymentTab = segmentId === 'academia' && can('pagamento', 'can_view');
-  const showSettingsTabs = showPaymentTab || canManageAccess;
 
   return (
     <AppLayout
@@ -287,22 +283,20 @@ export default function ClinicSettings() {
           </div>
         )}
 
-        {showSettingsTabs ? (
-          <Tabs
-            value={settingsTab}
-            onValueChange={(value) => {
-              if (value === 'pagamento') void openPaymentTab();
-              else if (value === 'permissoes') void openPermissionsTab();
-              else setSettingsTab('geral');
-            }}
-          >
-            <TabsList>
-              <TabsTrigger value="geral">Geral</TabsTrigger>
-              {showPaymentTab ? <TabsTrigger value="pagamento">Pagamento</TabsTrigger> : null}
-              {canManageAccess ? <TabsTrigger value="permissoes">Permissões</TabsTrigger> : null}
-            </TabsList>
-          </Tabs>
-        ) : null}
+        <Tabs
+          value={settingsTab}
+          onValueChange={(value) => {
+            if (value === 'pagamento') void openPaymentTab();
+            else if (value === 'permissoes') void openPermissionsTab();
+            else setSettingsTab('geral');
+          }}
+        >
+          <TabsList>
+            <TabsTrigger value="geral">Geral</TabsTrigger>
+            {showPaymentTab ? <TabsTrigger value="pagamento">Pagamento</TabsTrigger> : null}
+            <TabsTrigger value="permissoes">Permissões</TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         {settingsTab === 'geral' ? (
         <>
@@ -523,7 +517,7 @@ export default function ClinicSettings() {
             </Card>
         ) : null}
 
-        {settingsTab === 'permissoes' && permissionsOpen && canManageAccess ? (
+        {settingsTab === 'permissoes' && permissionsOpen ? (
           <PermissionsPanel
             labels={{
               pacientes: segment.client?.plural || 'Pacientes',
