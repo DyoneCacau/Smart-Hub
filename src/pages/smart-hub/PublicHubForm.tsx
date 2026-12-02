@@ -140,8 +140,8 @@ export default function PublicHubForm() {
       if (!result.ok) {
         const code = result.code ?? '';
         if (result.question_id) focusQuestion(result.question_id);
-        else if (code === 'invalid_name') focusQuestion('__name');
-        else if (code === 'invalid_phone') focusQuestion('__phone');
+        else if (code === 'invalid_name') focusQuestion(nameQuestion?.id ?? '__name');
+        else if (code === 'invalid_phone') focusQuestion(phoneQuestion?.id ?? '__phone');
         else if (code === 'invalid_email') focusQuestion('__email');
         setErrorMessage(SUBMIT_ERRORS[code] ?? 'Não foi possível enviar. Tente novamente.');
         return;
@@ -158,7 +158,10 @@ export default function PublicHubForm() {
   };
 
   const whatsappLink = done?.whatsapp_phone
-    ? buildWhatsappUrl(done.whatsapp_phone, `Olá! Acabei de preencher o formulário "${form.title}". Meu nome é ${name.trim()}.`)
+    ? buildWhatsappUrl(
+        done.whatsapp_phone,
+        `Olá! Acabei de preencher o formulário "${form.title}". Meu nome é ${(nameQuestion ? answerText(answers[nameQuestion.id]) : name).trim()}.`,
+      )
     : null;
 
   return (
