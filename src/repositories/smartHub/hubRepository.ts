@@ -162,13 +162,15 @@ export const hubRepository = {
   },
 
   async getPublicBySlug(slug: string): Promise<PublicSmartHubPayload | null> {
-    const { data, error } = await supabase.rpc('get_public_smart_hub' as never, {
-      p_slug: slug,
-    } as never);
-
-    if (error) throw error;
-    if (!data) return null;
-    return normalizePublicPayload(data);
+    try {
+      const { data, error } = await supabase.rpc('get_public_smart_hub' as never, {
+        p_slug: slug,
+      } as never);
+      if (!error && data) return normalizePublicPayload(data);
+    } catch {
+      /* A função pode ocultar um hub publicado. A leitura direta abaixo usa a regra pública. */
+    }
+    return readPublishedHub(slug);
   },
 
   async getPreviewById(hubId: string): Promise<PublicSmartHubPayload | null> {
@@ -243,6 +245,47 @@ export const hubRepository = {
     return data;
   },
 };
+
+/** Hub publicado visível para visitantes, mesmo quando a função pública devolve vazio. */
+async function readPublishedHub(slug: string): Promise<PublicSmartHubPayload | null> {
+  const { data: rows, error } = await supabase
+    .from(TABLE)
+    .select('*')
+    .ilike('slug', slug)
+    .is('deleted_at', null)
+    .eq('status', 'published')
+    .limit(1);
+  if (error || !rows?.length) return null;
+  const hub = normalizeHub(rows[0] as SmartHub);
+  if (!hub) return null;
+
+  const [themeResult, buttonResult, pageResult] = await Promise.all([
+    supabase.from('smart_hub_theme').select('*').eq('hub_id', hub.id).is('deleted_at', null).limit(1),
+    supabase
+      .from('smart_hub_buttons')
+      .select('*')
+      .eq('hub_id', hub.id)
+      .is('deleted_at', null)
+      .eq('visible', true)
+      .eq('status', 'active')
+      .order('order_index', { ascending: true }),
+    supabase
+      .from('smart_hub_pages')
+      .select('*')
+      .eq('hub_id', hub.id)
+      .eq('is_home', true)
+      .is('deleted_at', null)
+      .limit(1),
+  ]);
+
+  return normalizePublicPayload({
+    hub,
+    theme: themeResult.data?.[0] ?? null,
+    buttons: buttonResult.data ?? [],
+    page: pageResult.data?.[0] ?? null,
+    assets: [],
+  });
+}
 
 function normalizePublicPayload(raw: unknown): PublicSmartHubPayload {
   const data = raw as PublicSmartHubPayload;
