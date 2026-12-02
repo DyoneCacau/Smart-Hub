@@ -9,8 +9,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PixKeyField } from '@/components/scheduling/PixKeyField';
 import { RoomsSettingsCard } from '@/components/scheduling/RoomsSettingsCard';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/integrations/supabase/client';
+import { joinPersonName, splitPersonName } from '@/lib/personName';
 import { useClinic } from '@/hooks/useClinic';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { useClinicSpaces } from '@/hooks/useClinicSpaces';
@@ -26,12 +31,20 @@ const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export default function ClinicSettings() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
+  const savedPerson = splitPersonName(profile?.name);
+  const [firstName, setFirstName] = useState(savedPerson.first);
+  const [lastName, setLastName] = useState(savedPerson.last);
+  const [savingName, setSavingName] = useState(false);
   const { clinicId } = useClinic();
   const { hub } = useSmartHub();
   const spaces = useClinicSpaces();
   const { settings, isConfigured, businessHours, saveSettings } = useClinicSettings();
   const { procedures, addProcedureTemplates } = useProcedures();
+  const { confirmWithPassword, passwordGate } = usePasswordGate();
+  const [settingsTab, setSettingsTab] = useState<'geral' | 'pagamento'>('geral');
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [pixRevealed, setPixRevealed] = useState(false);
 
   const [name, setName] = useState(settings?.name ?? '');
   const segmentId = (settings?.segment ?? 'multidisciplinar') as HealthSegmentId;
@@ -48,6 +61,30 @@ export default function ClinicSettings() {
   const [roomPrices, setRoomPrices] = useState<Record<string, string>>({});
   const [pixKey, setPixKey] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const parts = splitPersonName(profile?.name);
+    setFirstName(parts.first);
+    setLastName(parts.last);
+  }, [profile?.name]);
+
+  const savePersonName = async () => {
+    const fullName = joinPersonName(firstName, lastName);
+    if (!fullName) {
+      toast.error('Informe o nome de quem fala com o cliente.');
+      return;
+    }
+    if (!user) return;
+    setSavingName(true);
+    const { error } = await supabase.from('profiles').update({ name: fullName }).eq('user_id', user.id);
+    setSavingName(false);
+    if (error) {
+      toast.error('Não foi possível salvar o nome.');
+      return;
+    }
+    await refreshProfile();
+    toast.success('Nome salvo. As mensagens de WhatsApp passam a usar esse nome.');
+  };
 
   useEffect(() => {
     const savedCharge = hub?.visual_config?.booking_charge;
@@ -112,6 +149,17 @@ export default function ClinicSettings() {
       return;
     }
 
+    const savedPix = normalizePixKey(hub?.visual_config?.booking_pix_key || '');
+    const nextPix = normalizePixKey(pixKey);
+    if (segmentId === 'academia' && nextPix !== savedPix && !pixRevealed) {
+      const ok = await confirmWithPassword({
+        title: 'Alterar chave Pix',
+        description: 'A nova chave passa a receber o pagamento das reservas. Confirme a senha da conta.',
+        confirmLabel: 'Confirmar alteração',
+      });
+      if (!ok) return;
+    }
+
     setSaving(true);
     try {
       const hours = {
@@ -156,6 +204,7 @@ export default function ClinicSettings() {
           user?.id,
         );
       }
+      setPixRevealed(false);
     } catch {
       toast.error('Não foi possível salvar as configurações. Tente novamente.');
       return;
@@ -169,6 +218,29 @@ export default function ClinicSettings() {
         : 'Configurações salvas',
     );
     if (!isConfigured) navigate('/agenda');
+  };
+
+  const openPaymentTab = async () => {
+    if (!paymentOpen) {
+      const ok = await confirmWithPassword({
+        title: 'Abrir pagamento',
+        description: 'A chave Pix fica protegida. Confirme a senha da conta para ver os valores ou alterar a chave.',
+        confirmLabel: 'Abrir pagamento',
+      });
+      if (!ok) return;
+      setPaymentOpen(true);
+    }
+    setSettingsTab('pagamento');
+  };
+
+  const editPixKey = async () => {
+    const ok = await confirmWithPassword({
+      title: 'Alterar chave Pix',
+      description: 'Quem tiver a chave pode receber os pagamentos no lugar da academia. Confirme a senha da conta.',
+      confirmLabel: 'Liberar alteração',
+    });
+    if (!ok) return;
+    setPixRevealed(true);
   };
 
   return (
@@ -191,6 +263,59 @@ export default function ClinicSettings() {
             </p>
           </div>
         )}
+
+        {segmentId === 'academia' ? (
+          <Tabs
+            value={settingsTab}
+            onValueChange={(value) => {
+              if (value === 'pagamento') void openPaymentTab();
+              else setSettingsTab('geral');
+            }}
+          >
+            <TabsList>
+              <TabsTrigger value="geral">Geral</TabsTrigger>
+              <TabsTrigger value="pagamento">Pagamento</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : null}
+
+        {settingsTab === 'geral' ? (
+        <>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Seu nome no contato</CardTitle>
+            <CardDescription>
+              Nome e sobrenome de quem chama o cliente no WhatsApp. O e-mail de login não entra na mensagem.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="contact-first-name">Nome</Label>
+                <Input
+                  id="contact-first-name"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  placeholder="Ex.: Dyone"
+                  autoComplete="given-name"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="contact-last-name">Sobrenome</Label>
+                <Input
+                  id="contact-last-name"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  placeholder="Ex.: Cacau"
+                  autoComplete="family-name"
+                />
+              </div>
+            </div>
+            <Button type="button" variant="secondary" onClick={() => void savePersonName()} disabled={savingName}>
+              {savingName ? 'Salvando…' : 'Salvar nome'}
+            </Button>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>
@@ -267,9 +392,11 @@ export default function ClinicSettings() {
           </CardContent>
         </Card>
 
-        {segmentId === 'academia' && (
-          <>
-            <RoomsSettingsCard />
+        {segmentId === 'academia' && settingsTab === 'geral' ? <RoomsSettingsCard /> : null}
+        </>
+        ) : null}
+
+        {segmentId === 'academia' && settingsTab === 'pagamento' && paymentOpen ? (
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">Pagamento das salas</CardTitle>
@@ -345,20 +472,13 @@ export default function ClinicSettings() {
                     ) : null}
                   </div>
                 ) : null}
-                <div className="max-w-md space-y-2">
-                  <Label htmlFor="booking-pix-key">Chave Pix da academia</Label>
-                  <Input
-                    id="booking-pix-key"
-                    placeholder="e-mail, telefone, CPF, CNPJ ou chave aleatória"
-                    value={pixKey}
-                    onChange={(event) => setPixKey(event.target.value)}
-                    onBlur={() => setPixKey((current) => normalizePixKey(current))}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    A confirmação automática pelo banco fica para uma integração futura.
-                  </p>
-                </div>
-                {pixPreview.payload ? (
+                <PixKeyField
+                  value={pixKey}
+                  revealed={pixRevealed}
+                  onChange={setPixKey}
+                  onRequestEdit={() => void editPixKey()}
+                />
+                {pixRevealed && pixPreview.payload ? (
                   <div className="max-w-sm rounded-lg border bg-muted/30 p-4">
                     <PixCharge payload={pixPreview.payload} amount={pixPreview.amount} title="Prévia do QR" />
                     {pixPreview.sample ? (
@@ -375,9 +495,9 @@ export default function ClinicSettings() {
                 ) : null}
               </CardContent>
             </Card>
-          </>
-        )}
+        ) : null}
 
+        {settingsTab === 'geral' ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Como fica para {segment.label.toLowerCase()}</CardTitle>
@@ -437,10 +557,12 @@ export default function ClinicSettings() {
             </div>
           </CardContent>
         </Card>
+        ) : null}
 
         <div className="flex justify-end">
-          <Button onClick={handleSave}>Salvar configurações</Button>
+          <Button onClick={() => void handleSave()}>Salvar configurações</Button>
         </div>
+        {passwordGate}
       </div>
     </AppLayout>
   );

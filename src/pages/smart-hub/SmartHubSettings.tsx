@@ -15,7 +15,9 @@ import { useHubButtons } from '@/hooks/useHubButtons';
 import { useClinic } from '@/hooks/useClinic';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { useClinicSpaces } from '@/hooks/useClinicSpaces';
+import { PixKeyField } from '@/components/scheduling/PixKeyField';
 import { RoomsSettingsCard } from '@/components/scheduling/RoomsSettingsCard';
+import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Button } from '@/components/ui/button';
@@ -95,6 +97,7 @@ export default function SmartHubSettings() {
   const hasAgenda = hasFeature('agenda');
   const hasSmartHubModule = hasFeature('smart_hub');
   const canEditHub = permissionsLoading ? false : can('smart_hub', 'can_edit');
+  const { confirmWithPassword, passwordGate } = usePasswordGate();
   const {
     hub,
     theme,
@@ -139,6 +142,7 @@ export default function SmartHubSettings() {
   const [fixedPrice, setFixedPrice] = useState('');
   const [roomPrices, setRoomPrices] = useState<Record<string, string>>({});
   const [pixKey, setPixKey] = useState('');
+  const [pixRevealed, setPixRevealed] = useState(false);
   const [bookingChecklist, setBookingChecklist] = useState<BookingReadinessItem[] | null>(
     null
   );
@@ -189,6 +193,7 @@ export default function SmartHubSettings() {
         : ''
     );
     setPixKey(hub.visual_config?.booking_pix_key || '');
+    setPixRevealed(false);
     const prices: Record<string, string> = {};
     for (const room of hub.visual_config?.booking_rooms || []) {
       if (room.hour_price) prices[room.id] = String(room.hour_price).replace('.', ',');
@@ -476,6 +481,17 @@ export default function SmartHubSettings() {
       default_owner_user_id: normalizeOwnerUserId(ownerCheck.owner),
       initial_stage: captureConfig.initial_stage || 'new',
     };
+
+    const savedPix = normalizePixKey(hub?.visual_config?.booking_pix_key || '');
+    const nextPix = normalizePixKey(pixKey);
+    if (bookingPick === 'room' && nextPix !== savedPix && !pixRevealed) {
+      const ok = await confirmWithPassword({
+        title: 'Alterar chave Pix',
+        description: 'A nova chave passa a receber o pagamento das reservas. Confirme a senha da conta.',
+        confirmLabel: 'Confirmar alteração',
+      });
+      if (!ok) return;
+    }
 
     try {
       // Nome público e slug são enviados em campos separados — nunca sobrescrever um pelo outro.
@@ -1052,32 +1068,32 @@ export default function SmartHubSettings() {
                     ) : null}
                   </div>
                 ) : null}
-                <div className="space-y-2">
-                  <Label htmlFor="booking-pix-key">Chave Pix da academia</Label>
-                  <Input
-                    id="booking-pix-key"
-                    placeholder="e-mail, telefone, CPF, CNPJ ou chave aleatória"
-                    value={pixKey}
-                    onChange={(event) => setPixKey(event.target.value)}
-                    onBlur={() => setPixKey((current) => normalizePixKey(current))}
-                    disabled={!canEditHub}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    O profissional vê o QR Code e o copia e cola ao reservar a sala. O valor cai nesta
-                    chave. A reserva continua pendente até você dar a baixa na agenda. A confirmação
-                    automática pelo banco fica para uma integração futura.
-                  </p>
-                  {pixPreview.payload ? (
-                    <div className="rounded-lg border bg-muted/30 p-4">
-                      <PixCharge payload={pixPreview.payload} amount={pixPreview.amount} title="Prévia do QR" />
-                      {pixPreview.sample ? (
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Prévia com R$ 1,00. Na reserva, o QR usa o valor calculado da sala.
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
+                <PixKeyField
+                  value={pixKey}
+                  revealed={pixRevealed}
+                  disabled={!canEditHub}
+                  onChange={setPixKey}
+                  onRequestEdit={() => {
+                    void confirmWithPassword({
+                      title: 'Alterar chave Pix',
+                      description:
+                        'Quem tiver a chave pode receber os pagamentos no lugar da academia. Confirme a senha da conta.',
+                      confirmLabel: 'Liberar alteração',
+                    }).then((ok) => {
+                      if (ok) setPixRevealed(true);
+                    });
+                  }}
+                />
+                {pixRevealed && pixPreview.payload ? (
+                  <div className="rounded-lg border bg-muted/30 p-4">
+                    <PixCharge payload={pixPreview.payload} amount={pixPreview.amount} title="Prévia do QR" />
+                    {pixPreview.sample ? (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Prévia com R$ 1,00. Na reserva, o QR usa o valor calculado da sala.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
               <p className="text-xs text-muted-foreground">
                 Para a confirmação pública gravar a reserva, rode também{' '}
@@ -1423,6 +1439,7 @@ export default function SmartHubSettings() {
           </Sheet>
         </>
       )}
+      {passwordGate}
     </SmartHubLayout>
   );
 }

@@ -41,6 +41,29 @@ export function normalizePixKey(raw: string): string {
   return key;
 }
 
+/** Mostra só o começo e o fim. O meio fica oculto para quem está olhando a tela. */
+export function maskPixKey(raw: string): string {
+  const key = normalizePixKey(raw);
+  if (!key) return '';
+  if (key.includes('@')) {
+    const [user, domain = ''] = key.split('@');
+    const parts = domain.split('.');
+    const tld = parts.pop() || '';
+    const host = parts.join('.');
+    const hide = (value: string) =>
+      value.length <= 1 ? '*' : `${value.slice(0, 1)}${'*'.repeat(Math.min(4, Math.max(2, value.length - 1)))}`;
+    return `${hide(user)}@${host ? hide(host) : '*'}.${tld || '***'}`;
+  }
+  const digits = key.replace(/\D/g, '');
+  if (key.startsWith('+') && digits.length >= 6) {
+    return `+${digits.slice(0, 2)} ${'*'.repeat(Math.max(4, digits.length - 4))}${digits.slice(-2)}`;
+  }
+  if (/^\d{11}$/.test(key)) return `${key.slice(0, 3)}.***.***-${key.slice(-2)}`;
+  if (/^\d{14}$/.test(key)) return `${key.slice(0, 2)}.***.***/****-${key.slice(-2)}`;
+  if (key.length <= 4) return '*'.repeat(key.length);
+  return `${key.slice(0, 2)}${'*'.repeat(Math.min(8, key.length - 4))}${key.slice(-2)}`;
+}
+
 /** Pix copia e cola estático. O valor vai para a chave da academia. */
 export function pixCopiaECola(input: {
   key: string;
