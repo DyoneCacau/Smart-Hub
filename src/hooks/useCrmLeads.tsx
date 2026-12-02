@@ -4,6 +4,7 @@ import { remoteDb } from '@/integrations/supabase/remoteDb';
 import { useClinic } from './useClinic';
 import { useAuth } from './useAuth';
 import { toast } from 'sonner';
+import { cpfFromAnswers } from '@/lib/leadAnswers';
 import type { CrmLead, CrmLeadInput, CrmLeadStage } from '@/types/crm';
 import type { LeadAnswer } from '@/types/forms';
 import type { LeadSource } from '@/types/agenda';
@@ -282,9 +283,9 @@ export function useCrmLeadMutations() {
     onError: () => toast.error('Erro ao remover lead'),
   });
 
-  /** Cria o paciente com os dados do card (respostas vão para as observações) e vincula. */
+  /** Cria o cadastro (paciente ou cliente) com os dados do card e vincula. */
   const convertToPatient = useMutation({
-    mutationFn: async (lead: CrmLead) => {
+    mutationFn: async ({ lead, label }: { lead: CrmLead; label: string }) => {
       if (!clinicId) throw new Error('Clínica não identificada');
       const answers = lead.answers.map((a) => `${a.label}: ${a.answer}`);
       const notes = [
@@ -295,12 +296,13 @@ export function useCrmLeadMutations() {
       ]
         .filter(Boolean)
         .join('\n');
+      const cpf = cpfFromAnswers(lead.cpf, lead.answers);
       const { data, error } = await remoteDb
         .from('patients')
         .insert({
           clinic_id: clinicId,
           name: lead.name,
-          cpf: lead.cpf || null,
+          cpf,
           phone: lead.phone || '',
           email: lead.email || null,
           clinical_notes: notes || null,
@@ -313,17 +315,17 @@ export function useCrmLeadMutations() {
       const patientId = (data as { id: string }).id;
       const { error: linkError } = await remoteDb
         .from('crm_leads')
-        .update({ patient_id: patientId })
+        .update({ patient_id: patientId, ...(cpf ? { cpf } : {}) })
         .eq('id', lead.id);
       if (linkError) throw linkError;
       return patientId;
     },
-    onSuccess: () => {
+    onSuccess: (_id, { label }) => {
       invalidate();
       queryClient.invalidateQueries({ queryKey: ['collection', 'patients'] });
-      toast.success('Paciente cadastrado a partir do lead');
+      toast.success(`${label} cadastrado a partir do lead`);
     },
-    onError: () => toast.error('Não foi possível cadastrar o paciente'),
+    onError: (_error, { label }) => toast.error(`Não foi possível cadastrar o ${label.toLowerCase()}`),
   });
 
   return { createLead, updateLead, moveLeadStage, deleteLead, convertToPatient };

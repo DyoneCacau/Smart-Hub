@@ -28,3 +28,11 @@ export function whatsappContactMessage(input: {
     : `Sou da ${clinic}`;
   return `Olá, ${lead}! ${speaker}. Recebemos seu contato e gostaria de dar continuidade ao atendimento.`;
 }
+
+/** Link do WhatsApp do lead. Número com até 11 dígitos ganha o DDI 55. */
+export function leadWhatsAppUrl(phone: string | null | undefined, message: string): string | null {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  const full = digits.length <= 11 ? `55${digits}` : digits;
+  return `https://wa.me/${full}?text=${encodeURIComponent(message)}`;
+}

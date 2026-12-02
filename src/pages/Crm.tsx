@@ -5,6 +5,7 @@ import { ptBR } from 'date-fns/locale';
 import {
   AlertCircle,
   ClipboardList,
+  Download,
   Link2,
   MessageCircle,
   Phone,
@@ -28,14 +29,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { DateInput } from '@/components/ui/date-input';
 import { LeadSourceBadge, LeadSourceLabel } from '@/components/crm/LeadSourceBadge';
-import { CrmLeadQuickActions } from '@/components/crm/CrmLeadQuickActions';
+import { CrmLeadQuickActions, WhatsAppMark } from '@/components/crm/CrmLeadQuickActions';
 import { LeadInboxDialog } from '@/components/crm/LeadInboxDialog';
 import { useAuth } from '@/hooks/useAuth';
 import { isCrmNotInstalled, useCrmLeads, useCrmLeadMutations } from '@/hooks/useCrmLeads';
 import { useClinicStaffOptions } from '@/hooks/useClinicStaffOptions';
 import { useClinic } from '@/hooks/useClinic';
+import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { formatCurrencyBRL } from '@/lib/currency';
+import { cpfFromAnswers } from '@/lib/leadAnswers';
+import { contactDisplayName, leadWhatsAppUrl, whatsappContactMessage } from '@/lib/personName';
 import { leadSourceLabels, type LeadSource } from '@/types/agenda';
 import { CRM_STAGES, type CrmLead, type CrmLeadStage } from '@/types/crm';
 import { cn } from '@/lib/utils';
@@ -67,11 +71,15 @@ const formatCPF = (value: string) => {
 };
 
 export default function Crm() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const speakerName = contactDisplayName(profile?.name);
   const { data: leads = [], isLoading, error } = useCrmLeads();
   const { createLead, updateLead, moveLeadStage, deleteLead, convertToPatient } = useCrmLeadMutations();
   const { staff } = useClinicStaffOptions();
   const { clinic } = useClinic();
+  const { segment } = useClinicSettings();
+  const isGym = segment.id === 'academia';
+  const peopleLabel = segment.client?.plural ?? 'Pacientes';
   const { confirmWithPassword, passwordGate } = usePasswordGate();
 
   const [search, setSearch] = useState('');
@@ -147,19 +155,14 @@ export default function Crm() {
     setForm((prev) => ({ ...prev, allergies: prev.allergies.filter((a) => a !== allergy) }));
   };
 
-  const openEdit = async (lead: CrmLead) => {
-    const ok = await confirmWithPassword({
-      title: 'Editar lead',
-      description: `Para editar "${lead.name}", confirme com a senha da sua conta.`,
-      confirmLabel: 'Continuar',
-    });
-    if (!ok) return;
+  const openEdit = (lead: CrmLead) => {
+    const cpf = cpfFromAnswers(lead.cpf, lead.answers);
     setEditing(lead);
     setFormError('');
     setWhatsappLeadMode(false);
     setForm({
       name: lead.name,
-      cpf: lead.cpf ? formatCPF(lead.cpf) : '',
+      cpf: cpf ? formatCPF(cpf) : '',
       phone: lead.phone || '',
       email: lead.email || '',
       stage: lead.stage,
@@ -209,8 +212,58 @@ export default function Crm() {
   };
 
   const handleConvert = async (lead: CrmLead) => {
-    await convertToPatient.mutateAsync(lead).catch(() => undefined);
+    await convertToPatient.mutateAsync({ lead, label: 'Cliente' }).catch(() => undefined);
     setDialogOpen(false);
+  };
+
+  const downloadSheet = () => {
+    const questions: string[] = [];
+    for (const lead of filtered) {
+      for (const answer of lead.answers) {
+        if (!questions.includes(answer.label)) questions.push(answer.label);
+      }
+    }
+    const headers = [
+      'Nome',
+      'Telefone',
+      'E-mail',
+      'CPF',
+      'Etapa',
+      'Origem',
+      'Formulário',
+      'Interesse',
+      'Chegou em',
+      ...questions,
+    ];
+    const cell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const lines = [
+      headers.map(cell).join(';'),
+      ...filtered.map((lead) => {
+        const byLabel = new Map(lead.answers.map((answer) => [answer.label, answer.answer]));
+        const cpf = cpfFromAnswers(lead.cpf, lead.answers);
+        return [
+          lead.name,
+          lead.phone || '',
+          lead.email || '',
+          cpf ? formatCPF(cpf) : '',
+          CRM_STAGES.find((stage) => stage.id === lead.stage)?.label || lead.stage,
+          lead.leadSource ? leadSourceLabels[lead.leadSource] : '',
+          lead.formTitle || '',
+          lead.interest || '',
+          format(parseISO(lead.createdAt), 'dd/MM/yyyy HH:mm'),
+          ...questions.map((question) => byLabel.get(question) || ''),
+        ]
+          .map(cell)
+          .join(';');
+      }),
+    ];
+    const blob = new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `leads-${format(new Date(), 'yyyy-MM-dd')}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const actions = (
@@ -273,6 +326,10 @@ export default function Crm() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
+            <Button variant="outline" onClick={downloadSheet} disabled={notInstalled || filtered.length === 0}>
+              <Download className="mr-2 h-4 w-4" />
+              Baixar planilha
+            </Button>
             {overdueCount > 0 && (
               <Badge variant="destructive" className="w-fit">
                 {overdueCount} follow-up atrasado{overdueCount > 1 ? 's' : ''}
@@ -338,14 +395,14 @@ export default function Crm() {
                         lead={lead}
                         today={today}
                         dragging={dragLeadId === lead.id}
-                        clinicName={clinic?.name || 'clínica'}
-                        userName={user?.email || 'equipe'}
+                        clinicName={clinic?.name || (isGym ? 'academia' : 'clínica')}
+                        userName={speakerName || ''}
                         onDragStart={() => setDragLeadId(lead.id)}
                         onDragEnd={() => {
                           setDragLeadId(null);
                           setDragOverStage(null);
                         }}
-                        onOpen={() => void openEdit(lead)}
+                        onOpen={() => openEdit(lead)}
                         onMove={(next) => moveLeadStage.mutate({ id: lead.id, stage: next })}
                       />
                     ))
@@ -363,17 +420,17 @@ export default function Crm() {
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {editing ? 'Editar lead' : whatsappLeadMode ? 'Adicionar lead do WhatsApp' : 'Novo lead'}
+              {editing ? 'Informações do lead' : whatsappLeadMode ? 'Adicionar lead do WhatsApp' : 'Novo lead'}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-1">
             {editing && (editing.formTitle || editing.answers.length > 0) ? (
               <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
-                <p className="flex items-center gap-2 text-sm font-medium">
-                  <ClipboardList className="h-4 w-4 text-muted-foreground" />
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                  <ClipboardList className="h-4 w-4 shrink-0 text-muted-foreground" />
                   Respostas do formulário
                   {editing.formTitle ? (
-                    <span className="font-normal text-muted-foreground">· {editing.formTitle}</span>
+                    <span className="min-w-0 break-words font-normal text-muted-foreground">· {editing.formTitle}</span>
                   ) : null}
                 </p>
                 {editing.answers.length ? (
@@ -381,7 +438,7 @@ export default function Crm() {
                     {editing.answers.map((a) => (
                       <div key={a.question_id}>
                         <dt className="text-xs text-muted-foreground">{a.label}</dt>
-                        <dd className="whitespace-pre-line text-sm">{a.answer}</dd>
+                        <dd className="break-words whitespace-pre-line text-sm">{a.answer}</dd>
                       </div>
                     ))}
                   </dl>
@@ -469,7 +526,7 @@ export default function Crm() {
               <Input
                 value={form.interest}
                 onChange={(e) => setForm({ ...form, interest: e.target.value })}
-                placeholder="Ex.: avaliação, limpeza, botox"
+                placeholder={isGym ? 'Ex.: avaliação física, aluguel de sala' : 'Ex.: avaliação, limpeza, botox'}
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -511,40 +568,42 @@ export default function Crm() {
                 />
               </div>
             )}
-            <div className="space-y-2">
-              <Label>Alergias</Label>
-              <div className="flex gap-2">
-                <Input
-                  value={newAllergy}
-                  onChange={(e) => setNewAllergy(e.target.value)}
-                  placeholder="Digite uma alergia"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddAllergy();
-                    }
-                  }}
-                />
-                <Button type="button" variant="outline" onClick={handleAddAllergy}>
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-              {form.allergies.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-2">
-                  {form.allergies.map((allergy) => (
-                    <Badge
-                      key={allergy}
-                      variant="destructive"
-                      className="flex cursor-pointer items-center gap-1"
-                      onClick={() => handleRemoveAllergy(allergy)}
-                    >
-                      {allergy}
-                      <X className="h-3 w-3" />
-                    </Badge>
-                  ))}
+            {!isGym ? (
+              <div className="space-y-2">
+                <Label>Alergias</Label>
+                <div className="flex gap-2">
+                  <Input
+                    value={newAllergy}
+                    onChange={(e) => setNewAllergy(e.target.value)}
+                    placeholder="Digite uma alergia"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddAllergy();
+                      }
+                    }}
+                  />
+                  <Button type="button" variant="outline" onClick={handleAddAllergy}>
+                    <Plus className="h-4 w-4" />
+                  </Button>
                 </div>
-              )}
-            </div>
+                {form.allergies.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    {form.allergies.map((allergy) => (
+                      <Badge
+                        key={allergy}
+                        variant="destructive"
+                        className="flex cursor-pointer items-center gap-1"
+                        onClick={() => handleRemoveAllergy(allergy)}
+                      >
+                        {allergy}
+                        <X className="h-3 w-3" />
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
             <div className="space-y-2">
               <Label>Observações</Label>
               <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={3} />
@@ -569,17 +628,38 @@ export default function Crm() {
                 Excluir
               </Button>
             )}
+            {leadWhatsAppUrl(form.phone, '') ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="border-[#25D366]/40 text-[#128C7E] hover:bg-[#25D366]/10 hover:text-[#128C7E]"
+                onClick={() => {
+                  const url = leadWhatsAppUrl(
+                    form.phone,
+                    whatsappContactMessage({
+                      leadName: form.name || 'olá',
+                      userName: speakerName,
+                      clinicName: clinic?.name || (isGym ? 'academia' : 'clínica'),
+                    }),
+                  );
+                  if (url) window.open(url, '_blank', 'noopener,noreferrer');
+                }}
+              >
+                <WhatsAppMark className="mr-2 h-4 w-4" />
+                WhatsApp
+              </Button>
+            ) : null}
             {editing && !editing.patientId && editing.stage !== 'lost' ? (
               <Button variant="secondary" disabled={convertToPatient.isPending} onClick={() => void handleConvert(editing)}>
                 <UserPlus className="mr-2 h-4 w-4" />
-                Cadastrar como paciente
+                Cadastrar cliente
               </Button>
             ) : null}
             {editing?.patientId ? (
               <Button variant="secondary" asChild>
                 <Link to="/pacientes">
                   <UserCheck className="mr-2 h-4 w-4" />
-                  Ver em Pacientes
+                  Ver em {peopleLabel}
                 </Link>
               </Button>
             ) : null}
@@ -624,8 +704,9 @@ function LeadCard({
   onMove: (stage: CrmLeadStage) => void;
 }) {
   const overdue =
-    lead.nextFollowUp && !['won', 'lost'].includes(lead.stage) && isBefore(parseISO(lead.nextFollowUp), today);
-  const preview = lead.answers.slice(0, 2);
+    lead.nextFollowUp &&
+    !['won', 'lost'].includes(lead.stage) &&
+    isBefore(parseISO(lead.nextFollowUp), today);
 
   return (
     <div
@@ -643,25 +724,25 @@ function LeadCard({
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium leading-tight">{lead.name}</p>
+        <p className="min-w-0 break-words text-sm font-medium leading-tight">{lead.name}</p>
         {lead.estimatedValue != null && lead.estimatedValue > 0 && (
           <span className="shrink-0 text-xs font-semibold text-emerald-700">R$ {formatCurrencyBRL(lead.estimatedValue)}</span>
         )}
       </div>
       {lead.interest && lead.interest !== lead.formTitle ? (
-        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{lead.interest}</p>
+        <p className="mt-1 break-words text-xs text-muted-foreground">{lead.interest}</p>
       ) : null}
       <div className="mt-2 flex flex-wrap gap-1">
         {lead.leadSource && <LeadSourceBadge source={lead.leadSource} />}
         {lead.formTitle ? (
-          <Badge variant="outline" className="max-w-full truncate text-[10px]">
+          <Badge variant="outline" className="h-auto max-w-full whitespace-normal break-words text-left text-[10px]">
             <ClipboardList className="mr-1 h-3 w-3 shrink-0" />
             {lead.formTitle}
           </Badge>
         ) : null}
         {lead.patientId ? (
           <Badge variant="secondary" className="text-[10px]">
-            Paciente
+            Cliente
           </Badge>
         ) : null}
         {overdue && (
@@ -670,16 +751,13 @@ function LeadCard({
           </Badge>
         )}
       </div>
-      {preview.length ? (
-        <div className="mt-2 space-y-0.5 rounded-md bg-muted/50 px-2 py-1.5 text-[11px]">
-          {preview.map((a) => (
-            <p key={a.question_id} className="line-clamp-1">
+      {lead.answers.length ? (
+        <div className="mt-2 space-y-1 rounded-md bg-muted/50 px-2 py-1.5 text-[11px]">
+          {lead.answers.map((a) => (
+            <p key={a.question_id} className="break-words">
               <span className="text-muted-foreground">{a.label}:</span> {a.answer}
             </p>
           ))}
-          {lead.answers.length > 2 ? (
-            <p className="text-muted-foreground">+{lead.answers.length - 2} resposta(s)</p>
-          ) : null}
         </div>
       ) : null}
       <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
@@ -697,7 +775,7 @@ function LeadCard({
         )}
         {lead.nextFollowUp && <p>Follow-up: {format(parseISO(lead.nextFollowUp), 'd MMM', { locale: ptBR })}</p>}
       </div>
-      <div className="mt-2 flex items-center justify-between gap-1" onClick={(e) => e.stopPropagation()}>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-1" onClick={(e) => e.stopPropagation()}>
         <CrmLeadQuickActions
           lead={lead}
           clinicName={clinicName}
@@ -708,7 +786,7 @@ function LeadCard({
           onMoved={onMove}
         />
         <Select value={lead.stage} onValueChange={(v) => onMove(v as CrmLeadStage)}>
-          <SelectTrigger className="h-7 w-[110px] text-xs" aria-label="Mover para etapa">
+          <SelectTrigger className="h-7 w-[7.5rem] text-xs" aria-label="Mover para etapa">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
