@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ClipboardList,
   Download,
+  Eye,
   Link2,
   MessageCircle,
   Plus,
@@ -726,22 +727,32 @@ function LeadCard({
         {service ? <p className="mt-1 break-words text-xs text-muted-foreground">{service}</p> : null}
         {lead.phone ? <p className="mt-1 text-xs text-muted-foreground">{lead.phone}</p> : null}
       </div>
-      {whatsappUrl ? (
+      <div className="flex shrink-0 items-center" onClick={(event) => event.stopPropagation()}>
+        {whatsappUrl ? (
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="h-8 w-8 text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#25D366]"
+            aria-label="WhatsApp"
+            title="WhatsApp"
+            onClick={() => window.open(whatsappUrl, '_blank', 'noopener,noreferrer')}
+          >
+            <WhatsAppMark className="h-5 w-5" />
+          </Button>
+        ) : null}
         <Button
           type="button"
           size="icon"
           variant="ghost"
-          className="h-8 w-8 shrink-0 text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#25D366]"
-          aria-label="WhatsApp"
-          title="WhatsApp"
-          onClick={(event) => {
-            event.stopPropagation();
-            window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
-          }}
+          className="h-8 w-8"
+          aria-label="Ver informações"
+          title="Ver informações"
+          onClick={onOpen}
         >
-          <WhatsAppMark className="h-5 w-5" />
+          <Eye className="h-4 w-4" />
         </Button>
-      ) : null}
+      </div>
     </div>
   );
 }
