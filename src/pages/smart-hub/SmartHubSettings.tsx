@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
   SelectContent,
@@ -150,6 +151,7 @@ export default function SmartHubSettings() {
   const [bookingCheckBusy, setBookingCheckBusy] = useState(false);
   const [previewDevice, setPreviewDevice] = useState<SmartHubPreviewDevice>('mobile');
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState('pagina');
   const [imageBusy, setImageBusy] = useState(false);
 
   useEffect(() => {
@@ -633,13 +635,17 @@ export default function SmartHubSettings() {
         onRevertDraft={() => revertToDraft.mutate()}
       />
 
+      <Tabs value={settingsTab} onValueChange={setSettingsTab}>
+        <TabsList className="h-auto w-full flex-wrap justify-start">
+          <TabsTrigger value="pagina">Página</TabsTrigger>
+          <TabsTrigger value="visual">Visual</TabsTrigger>
+          <TabsTrigger value="agenda">Agenda</TabsTrigger>
+          <TabsTrigger value="mais">Mais</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="pagina" className="space-y-6">
       <div className="space-y-6 rounded-lg border bg-card p-4 sm:p-6">
-        <div>
-          <h3 className="text-sm font-semibold">Identidade</h3>
-          <p className="text-xs text-muted-foreground">
-            Nome público, textos e imagens da página.
-          </p>
-        </div>
+        <h3 className="text-sm font-semibold">Identidade</h3>
 
         <div className="space-y-2">
           <Label htmlFor="title">Nome público {segment.id === 'academia' ? 'da academia' : 'da clínica'}</Label>
@@ -649,9 +655,6 @@ export default function SmartHubSettings() {
             onChange={(e) => setTitle(e.target.value)}
             placeholder={segment.id === 'academia' ? 'Academia Centro' : 'Clínica Sorriso'}
           />
-          <p className="text-xs text-muted-foreground">
-            Nome legível exibido no topo da página. Ex.: {segment.id === 'academia' ? 'Academia Centro' : 'Clínica Sorriso'} — não é o endereço da URL.
-          </p>
         </div>
         <div className="space-y-2">
           <Label htmlFor="subtitle">Subtítulo</Label>
@@ -697,21 +700,13 @@ export default function SmartHubSettings() {
               Validar slug
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Apenas o caminho da URL (ex.: clinica-sorriso). Editar o slug não altera o nome público.
-          </p>
           {publicUrl && (
             <p className="break-all text-xs text-muted-foreground">{publicUrl}</p>
           )}
         </div>
 
         <div className="space-y-4">
-          <div>
-            <h4 className="text-sm font-medium">Imagens</h4>
-            <p className="text-xs text-muted-foreground">
-              JPG, PNG ou WebP. A prévia atualiza assim que o envio concluir.
-            </p>
-          </div>
+          <h4 className="text-sm font-medium">Imagens</h4>
 
           <div className="flex flex-wrap gap-4">
             <div className="space-y-1.5">
@@ -756,13 +751,59 @@ export default function SmartHubSettings() {
       </div>
 
       <div className="space-y-6 rounded-lg border bg-card p-4 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold">Visual</h3>
-            <p className="text-xs text-muted-foreground">
-              Cores, estilo e aparência da página pública.
-            </p>
+        <h3 className="text-sm font-semibold">Contatos</h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="whatsapp">WhatsApp</Label>
+            <Input
+              id="whatsapp"
+              value={whatsappNumber}
+              onChange={(e) => setWhatsappNumber(e.target.value)}
+              placeholder="5511999999999"
+            />
           </div>
+          <div className="space-y-2">
+            <Label htmlFor="phone">Telefone</Label>
+            <Input
+              id="phone"
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="email">E-mail</Label>
+            <Input
+              id="email"
+              type="email"
+              value={contactEmail}
+              onChange={(e) => setContactEmail(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="address">Endereço</Label>
+            <Input
+              id="address"
+              value={contactAddress}
+              onChange={(e) => setContactAddress(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="map">Mapa</Label>
+          <Input
+            id="map"
+            value={mapEmbedUrl}
+            onChange={(e) => setMapEmbedUrl(e.target.value)}
+            placeholder="https://www.google.com/maps/embed?..."
+          />
+        </div>
+      </div>
+        </TabsContent>
+
+        <TabsContent value="visual" className="space-y-6">
+      <div className="space-y-6 rounded-lg border bg-card p-4 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h3 className="text-sm font-semibold">Visual</h3>
           <Button type="button" variant="outline" size="sm" onClick={restoreTemplateColors}>
             Restaurar cores do template
           </Button>
@@ -871,7 +912,6 @@ export default function SmartHubSettings() {
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">Vale para o nome da página.</p>
           </div>
           <div className="space-y-2">
             <Label>Fonte dos botões</Label>
@@ -894,7 +934,6 @@ export default function SmartHubSettings() {
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">Vale para o texto de todos os botões.</p>
           </div>
         </div>
 
@@ -930,82 +969,16 @@ export default function SmartHubSettings() {
           </div>
         </div>
       </div>
+        </TabsContent>
 
+        <TabsContent value="agenda" className="space-y-6">
       <div className="space-y-6 rounded-lg border bg-card p-4 sm:p-6">
-        <div>
-          <h3 className="text-sm font-semibold">Contatos</h3>
-          <p className="text-xs text-muted-foreground">WhatsApp, telefone, e-mail e endereço.</p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="whatsapp">WhatsApp (DDI+DDD+número)</Label>
-            <Input
-              id="whatsapp"
-              value={whatsappNumber}
-              onChange={(e) => setWhatsappNumber(e.target.value)}
-              placeholder="5511999999999"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="phone">Telefone</Label>
-            <Input
-              id="phone"
-              value={contactPhone}
-              onChange={(e) => setContactPhone(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="email">E-mail</Label>
-            <Input
-              id="email"
-              type="email"
-              value={contactEmail}
-              onChange={(e) => setContactEmail(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="address">Endereço</Label>
-            <Input
-              id="address"
-              value={contactAddress}
-              onChange={(e) => setContactAddress(e.target.value)}
-            />
-          </div>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="map">URL embed do mapa</Label>
-          <Input
-            id="map"
-            value={mapEmbedUrl}
-            onChange={(e) => setMapEmbedUrl(e.target.value)}
-            placeholder="https://www.google.com/maps/embed?..."
-          />
-        </div>
-      </div>
-
-      <div className="space-y-6 rounded-lg border bg-card p-4 sm:p-6">
-        <div>
-          <h3 className="text-sm font-semibold">Agendamento online</h3>
-          <p className="text-xs text-muted-foreground">
-            Controle se o visitante pode marcar horários diretamente pela página pública.
-          </p>
-        </div>
+        <h3 className="text-sm font-semibold">Agendamento online</h3>
         <div className="flex items-start justify-between gap-3 rounded-lg border px-3 py-3">
           <div className="space-y-1 pr-2">
             <Label htmlFor="public_booking_enabled">
               Permitir agendamento online pelo Smart Hub
             </Label>
-            <p className="text-xs text-muted-foreground">
-              {bookingPick === 'room'
-                ? 'O visitante escolhe a sala e pode marcar vários horários. O nome de quem reserva é o profissional que vai atender.'
-                : 'O visitante escolhe procedimento, profissional, data e horário e confirma na agenda.'}
-            </p>
-            {!publicBookingEnabled ? (
-              <p className="text-xs text-muted-foreground">
-                Com esta opção desligada, a opção “Agendamento online” fica indisponível no
-                editor de botões.
-              </p>
-            ) : null}
             {!canEditHub ? (
               <p className="text-xs text-amber-800">
                 Sua permissão atual não permite alterar esta configuração.
@@ -1020,12 +993,7 @@ export default function SmartHubSettings() {
           />
         </div>
         <div className="space-y-3">
-          <div>
-            <p className="text-sm font-medium">O que aparece no lugar do profissional</p>
-            <p className="text-xs text-muted-foreground">
-              Escolha se o visitante seleciona um profissional cadastrado ou uma sala da academia.
-            </p>
-          </div>
+          <p className="text-sm font-medium">Quem o visitante escolhe</p>
           <div className="grid gap-2 sm:grid-cols-2">
             <Button
               type="button"
@@ -1046,21 +1014,9 @@ export default function SmartHubSettings() {
           </div>
           {bookingPick === 'room' ? (
             <div className="space-y-3">
-              <p className="text-xs text-muted-foreground">
-                Informe quantas salas a unidade tem e dê um nome ou número para cada uma. Salve esta
-                página para elas aparecerem na reserva pública. Horários seguidos, como 15:00, 16:00 e
-                17:00, viram um bloco até 18:00.
-              </p>
               <RoomsSettingsCard />
               <div className="space-y-3 rounded-lg border p-4">
-                <div>
-                  <p className="text-sm font-medium">Cobrança do profissional</p>
-                  <p className="text-xs text-muted-foreground">
-                    A academia é o cliente da plataforma. O profissional que reserva a sala é o cliente
-                    final. A reserva entra pendente. Na agenda, a academia dá baixa, deixa fiado ou cobra
-                    no mês.
-                  </p>
-                </div>
+                <p className="text-sm font-medium">Cobrança do profissional</p>
                 <div className="grid gap-2 sm:grid-cols-3">
                   {(
                     [
@@ -1158,11 +1114,6 @@ export default function SmartHubSettings() {
                   </div>
                 ) : null}
               </div>
-              <p className="text-xs text-muted-foreground">
-                Para a confirmação pública gravar a reserva, rode também{' '}
-                <span className="font-medium">supabase/ATUALIZACAO_07_RESERVA_SALA.sql</span> no SQL
-                Editor.
-              </p>
             </div>
           ) : null}
         </div>
@@ -1179,14 +1130,11 @@ export default function SmartHubSettings() {
           </ul>
         ) : null}
       </div>
+        </TabsContent>
 
+        <TabsContent value="mais" className="space-y-6">
       <div className="space-y-6 rounded-lg border bg-card p-4 sm:p-6">
-        <div>
-          <h3 className="text-sm font-semibold">Formulário e CRM</h3>
-          <p className="text-xs text-muted-foreground">
-            Configure como os contatos recebidos pelos formulários serão organizados no CRM.
-          </p>
-        </div>
+        <h3 className="text-sm font-semibold">Formulário e CRM</h3>
 
         {!hasCrm ? (
           <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -1217,9 +1165,6 @@ export default function SmartHubSettings() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">
-                Etapa do Kanban em que o lead entra após o formulário.
-              </p>
             </div>
             <div className="space-y-2">
               <Label>Responsável padrão</Label>
@@ -1414,10 +1359,7 @@ export default function SmartHubSettings() {
       </div>
 
       <div className="space-y-6 rounded-lg border bg-card p-4 sm:p-6">
-        <div>
-          <h3 className="text-sm font-semibold">SEO</h3>
-          <p className="text-xs text-muted-foreground">Título e descrição para buscadores.</p>
-        </div>
+        <h3 className="text-sm font-semibold">SEO</h3>
         <div className="space-y-2">
           <Label htmlFor="seo_title">SEO Title</Label>
           <Input
@@ -1436,6 +1378,8 @@ export default function SmartHubSettings() {
           />
         </div>
       </div>
+        </TabsContent>
+      </Tabs>
 
       <div className="flex flex-wrap gap-2">
         <Button
@@ -1447,7 +1391,7 @@ export default function SmartHubSettings() {
         <Button
           type="button"
           variant="outline"
-          className="lg:hidden"
+          className={settingsTab === 'pagina' || settingsTab === 'visual' ? 'lg:hidden' : undefined}
           onClick={() => setMobilePreviewOpen(true)}
         >
           <Eye className="mr-2 h-4 w-4" />
@@ -1460,7 +1404,7 @@ export default function SmartHubSettings() {
   return (
     <SmartHubLayout
       title="Configurações"
-      description="Identidade, visual, contatos, SEO e fluxo de publicação."
+      description="Ajuste a página pública por partes."
     >
       {isLoading ? (
         <div className="flex justify-center py-16">
@@ -1475,7 +1419,13 @@ export default function SmartHubSettings() {
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
             <div className="min-w-0 flex-1">{formSection}</div>
 
-            <aside className="hidden w-[min(100%,440px)] shrink-0 lg:block">
+            <aside
+              className={
+                settingsTab === 'pagina' || settingsTab === 'visual'
+                  ? 'hidden w-[min(100%,440px)] shrink-0 lg:block'
+                  : 'hidden'
+              }
+            >
               <div className="sticky top-4 space-y-2">
                 <h3 className="text-sm font-semibold">Prévia ao vivo</h3>
                 {previewControls}
