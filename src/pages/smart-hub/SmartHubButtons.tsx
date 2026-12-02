@@ -349,8 +349,8 @@ export default function SmartHubButtons() {
   };
 
   const handleButtonImageUpload = async (file: File) => {
-    if (!clinicId || !hub?.id || !editing?.id) {
-      toast.error('Salve o botão antes de enviar a imagem.');
+    if (!clinicId || !hub?.id) {
+      toast.error('Abra o Smart Hub antes de enviar a imagem.');
       return;
     }
     setUploadingImage(true);
@@ -358,14 +358,16 @@ export default function SmartHubButtons() {
       const asset = await AssetService.upload(clinicId, hub.id, file, {
         userId: user?.id,
         kind: 'button',
-        buttonId: editing.id,
+        buttonId: editing?.id,
         previousStoragePath: storagePathFromPublicUrl(form.image),
       });
       const url = asset.public_url || '';
       setForm((f) => ({ ...f, image: url }));
-      await updateButton.mutateAsync({ id: editing.id, image: url || null });
-      setEditing((prev) => (prev ? { ...prev, image: url || null } : prev));
-      toast.success('Imagem enviada com sucesso.');
+      if (editing?.id) {
+        await updateButton.mutateAsync({ id: editing.id, image: url || null });
+        setEditing((prev) => (prev ? { ...prev, image: url || null } : prev));
+      }
+      toast.success(editing?.id ? 'Imagem enviada com sucesso.' : 'Imagem pronta. Salve o botão para publicar.');
     } catch (err) {
       const message =
         err && typeof err === 'object' && 'message' in err
@@ -475,6 +477,40 @@ export default function SmartHubButtons() {
       ) : null}
     </div>
   );
+
+  const imageFields = (
+    <div className="space-y-2">
+      <FieldHelpLabel label="Imagem do botão" help={BUTTON_FIELD_HELP.image} />
+      {clinicId && hub ? (
+        <>
+          <SmartHubImageUpload
+            kind="button"
+            currentUrl={form.image || null}
+            clinicId={clinicId}
+            hubId={hub.id}
+            disabled={uploadingImage || updateButton.isPending}
+            onUpload={handleButtonImageUpload}
+            onRemove={handleButtonImageRemove}
+          />
+          <div className="space-y-2">
+            <FieldHelpLabel
+              htmlFor="img-alt"
+              label="Texto alternativo da imagem"
+              help={BUTTON_FIELD_HELP.image_alt}
+            />
+            <Input
+              id="img-alt"
+              value={form.image_alt}
+              onChange={(e) => setForm((f) => ({ ...f, image_alt: e.target.value }))}
+            />
+          </div>
+        </>
+      ) : (
+        <FieldHint>Abra o Smart Hub para enviar uma imagem.</FieldHint>
+      )}
+    </div>
+  );
+  const showImageNow = form.visual_variant === 'image_card' || form.visual_variant === 'horizontal_card';
 
   const formFields = (
     <div className="space-y-5">
@@ -681,6 +717,7 @@ export default function SmartHubButtons() {
             </SelectContent>
           </Select>
         </div>
+        {showImageNow ? imageFields : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <ColorField
             id="btn_bg"
@@ -711,36 +748,7 @@ export default function SmartHubButtons() {
             onChange={(next) => setForm((f) => ({ ...f, icon: next }))}
           />
         </div>
-        <div className="space-y-2">
-          <FieldHelpLabel label="Imagem do botão (opcional)" help={BUTTON_FIELD_HELP.image} />
-          {editing?.id && clinicId && hub ? (
-            <>
-              <SmartHubImageUpload
-                kind="button"
-                currentUrl={form.image || null}
-                clinicId={clinicId}
-                hubId={hub.id}
-                disabled={uploadingImage || updateButton.isPending}
-                onUpload={handleButtonImageUpload}
-                onRemove={handleButtonImageRemove}
-              />
-              <div className="space-y-2">
-                <FieldHelpLabel
-                  htmlFor="img-alt"
-                  label="Texto alternativo da imagem"
-                  help={BUTTON_FIELD_HELP.image_alt}
-                />
-                <Input
-                  id="img-alt"
-                  value={form.image_alt}
-                  onChange={(e) => setForm((f) => ({ ...f, image_alt: e.target.value }))}
-                />
-              </div>
-            </>
-          ) : (
-            <FieldHint>Salve o botão primeiro para enviar uma imagem.</FieldHint>
-          )}
-        </div>
+        {showImageNow ? null : imageFields}
       </div>
 
       <div className="lg:hidden">
