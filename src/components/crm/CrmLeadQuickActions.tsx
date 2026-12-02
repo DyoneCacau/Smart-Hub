@@ -178,14 +178,14 @@ export function CrmLeadQuickActions({
       {phone && (
         <Button
           type="button"
-          size="sm"
-          variant="outline"
-          className="h-8 gap-1.5 border-[#25D366]/40 px-2 text-[#128C7E] hover:bg-[#25D366]/10 hover:text-[#128C7E]"
-          aria-label="Abrir WhatsApp"
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#25D366]"
+          aria-label="WhatsApp"
+          title="WhatsApp"
           onClick={openWhatsApp}
         >
-          <WhatsAppMark className="h-4 w-4" />
-          WhatsApp
+          <WhatsAppMark className="h-5 w-5" />
         </Button>
       )}
       {phone && (

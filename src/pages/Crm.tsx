@@ -8,12 +8,10 @@ import {
   Download,
   Link2,
   MessageCircle,
-  Phone,
   Plus,
   Search,
   UserCheck,
   UserPlus,
-  UserRound,
   X,
 } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -28,8 +26,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { DateInput } from '@/components/ui/date-input';
-import { LeadSourceBadge, LeadSourceLabel } from '@/components/crm/LeadSourceBadge';
-import { CrmLeadQuickActions, WhatsAppMark } from '@/components/crm/CrmLeadQuickActions';
+import { LeadSourceLabel } from '@/components/crm/LeadSourceBadge';
+import { WhatsAppMark } from '@/components/crm/CrmLeadQuickActions';
 import { LeadInboxDialog } from '@/components/crm/LeadInboxDialog';
 import { useAuth } from '@/hooks/useAuth';
 import { isCrmNotInstalled, useCrmLeads, useCrmLeadMutations } from '@/hooks/useCrmLeads';
@@ -37,7 +35,6 @@ import { useClinicStaffOptions } from '@/hooks/useClinicStaffOptions';
 import { useClinic } from '@/hooks/useClinic';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
-import { formatCurrencyBRL } from '@/lib/currency';
 import { cpfFromAnswers } from '@/lib/leadAnswers';
 import { contactDisplayName, leadWhatsAppUrl, whatsappContactMessage } from '@/lib/personName';
 import { leadSourceLabels, type LeadSource } from '@/types/agenda';
@@ -393,7 +390,6 @@ export default function Crm() {
                       <LeadCard
                         key={lead.id}
                         lead={lead}
-                        today={today}
                         dragging={dragLeadId === lead.id}
                         clinicName={clinic?.name || (isGym ? 'academia' : 'clínica')}
                         userName={speakerName || ''}
@@ -403,7 +399,6 @@ export default function Crm() {
                           setDragOverStage(null);
                         }}
                         onOpen={() => openEdit(lead)}
-                        onMove={(next) => moveLeadStage.mutate({ id: lead.id, stage: next })}
                       />
                     ))
                   )}
@@ -631,8 +626,11 @@ export default function Crm() {
             {leadWhatsAppUrl(form.phone, '') ? (
               <Button
                 type="button"
+                size="icon"
                 variant="outline"
-                className="border-[#25D366]/40 text-[#128C7E] hover:bg-[#25D366]/10 hover:text-[#128C7E]"
+                className="border-[#25D366]/40 text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#25D366]"
+                aria-label="WhatsApp"
+                title="WhatsApp"
                 onClick={() => {
                   const url = leadWhatsAppUrl(
                     form.phone,
@@ -645,8 +643,7 @@ export default function Crm() {
                   if (url) window.open(url, '_blank', 'noopener,noreferrer');
                 }}
               >
-                <WhatsAppMark className="mr-2 h-4 w-4" />
-                WhatsApp
+                <WhatsAppMark className="h-5 w-5" />
               </Button>
             ) : null}
             {editing && !editing.patientId && editing.stage !== 'lost' ? (
@@ -684,29 +681,29 @@ export default function Crm() {
 
 function LeadCard({
   lead,
-  today,
   dragging,
   clinicName,
   userName,
   onDragStart,
   onDragEnd,
   onOpen,
-  onMove,
 }: {
   lead: CrmLead;
-  today: Date;
   dragging: boolean;
   clinicName: string;
   userName: string;
   onDragStart: () => void;
   onDragEnd: () => void;
   onOpen: () => void;
-  onMove: (stage: CrmLeadStage) => void;
 }) {
-  const overdue =
-    lead.nextFollowUp &&
-    !['won', 'lost'].includes(lead.stage) &&
-    isBefore(parseISO(lead.nextFollowUp), today);
+  const whatsappUrl = leadWhatsAppUrl(
+    lead.phone,
+    whatsappContactMessage({
+      leadName: lead.name || 'olá',
+      userName: userName ? contactDisplayName(userName) : null,
+      clinicName,
+    }),
+  );
 
   return (
     <div
@@ -719,85 +716,27 @@ function LeadCard({
       onDragEnd={onDragEnd}
       onClick={onOpen}
       className={cn(
-        'w-full cursor-grab rounded-lg border bg-background p-3 text-left transition hover:shadow-sm active:cursor-grabbing',
+        'flex w-full cursor-grab items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-left transition hover:shadow-sm active:cursor-grabbing',
         dragging && 'opacity-50',
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 break-words text-sm font-medium leading-tight">{lead.name}</p>
-        {lead.estimatedValue != null && lead.estimatedValue > 0 && (
-          <span className="shrink-0 text-xs font-semibold text-emerald-700">R$ {formatCurrencyBRL(lead.estimatedValue)}</span>
-        )}
-      </div>
-      {lead.interest && lead.interest !== lead.formTitle ? (
-        <p className="mt-1 break-words text-xs text-muted-foreground">{lead.interest}</p>
+      <p className="min-w-0 break-words text-sm font-medium leading-tight">{lead.name}</p>
+      {whatsappUrl ? (
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 shrink-0 text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#25D366]"
+          aria-label="WhatsApp"
+          title="WhatsApp"
+          onClick={(event) => {
+            event.stopPropagation();
+            window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+          }}
+        >
+          <WhatsAppMark className="h-5 w-5" />
+        </Button>
       ) : null}
-      <div className="mt-2 flex flex-wrap gap-1">
-        {lead.leadSource && <LeadSourceBadge source={lead.leadSource} />}
-        {lead.formTitle ? (
-          <Badge variant="outline" className="h-auto max-w-full whitespace-normal break-words text-left text-[10px]">
-            <ClipboardList className="mr-1 h-3 w-3 shrink-0" />
-            {lead.formTitle}
-          </Badge>
-        ) : null}
-        {lead.patientId ? (
-          <Badge variant="secondary" className="text-[10px]">
-            Cliente
-          </Badge>
-        ) : null}
-        {overdue && (
-          <Badge variant="destructive" className="text-[10px]">
-            Atrasado
-          </Badge>
-        )}
-      </div>
-      {lead.answers.length ? (
-        <div className="mt-2 space-y-1 rounded-md bg-muted/50 px-2 py-1.5 text-[11px]">
-          {lead.answers.map((a) => (
-            <p key={a.question_id} className="break-words">
-              <span className="text-muted-foreground">{a.label}:</span> {a.answer}
-            </p>
-          ))}
-        </div>
-      ) : null}
-      <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
-        {lead.phone && (
-          <p className="flex items-center gap-1">
-            <Phone className="h-3 w-3" />
-            {lead.phone}
-          </p>
-        )}
-        {lead.ownerName && (
-          <p className="flex items-center gap-1">
-            <UserRound className="h-3 w-3" />
-            {lead.ownerName}
-          </p>
-        )}
-        {lead.nextFollowUp && <p>Follow-up: {format(parseISO(lead.nextFollowUp), 'd MMM', { locale: ptBR })}</p>}
-      </div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-1" onClick={(e) => e.stopPropagation()}>
-        <CrmLeadQuickActions
-          lead={lead}
-          clinicName={clinicName}
-          userName={userName}
-          canEdit
-          afterContactStage="contact"
-          onEdit={onOpen}
-          onMoved={onMove}
-        />
-        <Select value={lead.stage} onValueChange={(v) => onMove(v as CrmLeadStage)}>
-          <SelectTrigger className="h-7 w-[7.5rem] text-xs" aria-label="Mover para etapa">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {CRM_STAGES.map((s) => (
-              <SelectItem key={s.id} value={s.id}>
-                {s.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
     </div>
   );
 }
