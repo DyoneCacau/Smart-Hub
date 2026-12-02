@@ -704,6 +704,7 @@ function LeadCard({
       clinicName,
     }),
   );
+  const service = lead.interest?.trim() || lead.formTitle?.trim() || '';
 
   return (
     <div
@@ -716,11 +717,15 @@ function LeadCard({
       onDragEnd={onDragEnd}
       onClick={onOpen}
       className={cn(
-        'flex w-full cursor-grab items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-left transition hover:shadow-sm active:cursor-grabbing',
+        'flex w-full cursor-grab items-start justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-left transition hover:shadow-sm active:cursor-grabbing',
         dragging && 'opacity-50',
       )}
     >
-      <p className="min-w-0 break-words text-sm font-medium leading-tight">{lead.name}</p>
+      <div className="min-w-0">
+        <p className="break-words text-sm font-medium leading-tight">{lead.name}</p>
+        {service ? <p className="mt-1 break-words text-xs text-muted-foreground">{service}</p> : null}
+        {lead.phone ? <p className="mt-1 text-xs text-muted-foreground">{lead.phone}</p> : null}
+      </div>
       {whatsappUrl ? (
         <Button
           type="button"
