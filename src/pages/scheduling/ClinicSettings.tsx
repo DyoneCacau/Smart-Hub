@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PixCharge } from '@/components/smart-hub/PixCharge';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -46,10 +46,15 @@ export default function ClinicSettings() {
   const { settings, isConfigured, businessHours, saveSettings } = useClinicSettings();
   const { procedures, addProcedureTemplates } = useProcedures();
   const { confirmWithPassword, passwordGate } = usePasswordGate();
+  const [searchParams] = useSearchParams();
   const [settingsTab, setSettingsTab] = useState<'geral' | 'unidades' | 'equipe' | 'pagamento' | 'permissoes'>('geral');
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [pixRevealed, setPixRevealed] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('aba') === 'equipe') setSettingsTab('equipe');
+  }, [searchParams]);
 
   const [name, setName] = useState(settings?.name ?? '');
   const segmentId = (settings?.segment ?? 'multidisciplinar') as HealthSegmentId;
@@ -266,7 +271,7 @@ export default function ClinicSettings() {
   return (
     <AppLayout
       title="Configurações"
-      description="Nome, horários e, na academia, a cobrança das salas"
+      description="Nome, horários, unidades e a equipe que acessa a plataforma"
       actions={
         <Button onClick={() => void handleSave()} disabled={saving}>
           {saving ? 'Salvando…' : 'Salvar configurações'}
@@ -294,12 +299,12 @@ export default function ClinicSettings() {
             else setSettingsTab('geral');
           }}
         >
-          <TabsList>
-            <TabsTrigger value="geral">Geral</TabsTrigger>
-            <TabsTrigger value="unidades">Unidades</TabsTrigger>
-            <TabsTrigger value="equipe">Equipe</TabsTrigger>
-            {showPaymentTab ? <TabsTrigger value="pagamento">Pagamento</TabsTrigger> : null}
-            <TabsTrigger value="permissoes">Permissões</TabsTrigger>
+          <TabsList className={`grid h-auto w-full grid-cols-2 gap-1 rounded-xl border-2 border-primary/40 bg-primary/10 p-1.5 shadow-sm ${showPaymentTab ? 'sm:grid-cols-5' : 'sm:grid-cols-4'}`}>
+            <TabsTrigger value="geral" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Geral</TabsTrigger>
+            <TabsTrigger value="unidades" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Unidades</TabsTrigger>
+            <TabsTrigger value="equipe" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Equipe</TabsTrigger>
+            {showPaymentTab ? <TabsTrigger value="pagamento" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Pagamento</TabsTrigger> : null}
+            <TabsTrigger value="permissoes" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Permissões</TabsTrigger>
           </TabsList>
         </Tabs>
 
