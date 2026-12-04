@@ -47,6 +47,7 @@ import type {
   BookingSlot,
 } from '@/services/smartHub/BookingService';
 import { bookingChargeAmount, buildRoomHourSlots, formatMoney, groupConsecutiveHours } from '@/lib/roomRental';
+import { normalizeStaffCode } from '@/lib/staffPass';
 import { pixCopiaECola } from '@/lib/pixBrCode';
 import { PixCharge } from '@/components/smart-hub/PixCharge';
 import { cn } from '@/lib/utils';
@@ -151,6 +152,8 @@ export function HubBookingWizard({
   const [crn, setCrn] = useState('');
   const [cref, setCref] = useState('');
   const [notes, setNotes] = useState('');
+  const [staffCode, setStaffCode] = useState('');
+  const [staffMatch, setStaffMatch] = useState<{ matched: boolean; fee: number } | null>(null);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
 
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -180,15 +183,50 @@ export function HubBookingWizard({
       minutes: selectedSlots.length * 60,
     });
   }, [roomMode, hub.visual_config, selectedRoom?.id, selectedSlots.length]);
+  const staffEnabled = roomMode && hub.visual_config?.booking_staff_enabled === true;
+  const staffExempt = staffEnabled && staffMatch?.matched === true;
+  const chargeAmount = staffExempt ? staffMatch?.fee || 0 : roomQuote;
   const pixPayload = useMemo(() => {
-    if (!roomMode) return null;
+    if (!roomMode || chargeAmount <= 0) return null;
     return pixCopiaECola({
       key: hub.visual_config?.booking_pix_key || '',
       merchantName: hub.title,
       merchantCity: hub.contact_address || undefined,
-      amount: roomQuote,
+      amount: chargeAmount,
     });
-  }, [roomMode, hub.visual_config?.booking_pix_key, hub.title, hub.contact_address, roomQuote]);
+  }, [roomMode, hub.visual_config?.booking_pix_key, hub.title, hub.contact_address, chargeAmount]);
+
+  useEffect(() => {
+    if (!staffEnabled) {
+      setStaffMatch(null);
+      return;
+    }
+    const code = normalizeStaffCode(staffCode);
+    if (code.length < 3) {
+      setStaffMatch(null);
+      return;
+    }
+    let cancel = false;
+    const timer = window.setTimeout(() => {
+      void BookingService.staffQuote(hub.slug, code).then((result) => {
+        if (!cancel) setStaffMatch(result);
+      });
+    }, 400);
+    return () => {
+      cancel = true;
+      window.clearTimeout(timer);
+    };
+  }, [staffEnabled, staffCode, hub.slug]);
+
+  const chargeText = !roomMode
+    ? ''
+    : staffExempt && chargeAmount <= 0
+      ? 'Isento'
+      : staffExempt
+        ? `${formatMoney(chargeAmount)} · taxa de funcionário`
+        : chargeAmount > 0
+          ? `${formatMoney(chargeAmount)} · pendente`
+          : '';
 
   const daysWithSlots = useMemo(() => groupSlotsByDate(slots), [slots]);
   const slotsForSelectedDate = useMemo(() => {
@@ -222,6 +260,8 @@ export function HubBookingWizard({
     setCrn('');
     setCref('');
     setNotes('');
+    setStaffCode('');
+    setStaffMatch(null);
     setPrivacyAccepted(false);
     setFieldError(null);
     setConfirmError(null);
@@ -519,7 +559,9 @@ export function HubBookingWizard({
         start_times: selectedSlots.map((slot) => slot.start_time),
         idempotency_key: idempotencyRef.current,
         privacy_accepted: true,
-        notes: notes.trim() || undefined,
+        notes: [notes.trim(), staffExempt ? (chargeAmount <= 0 ? 'Funcionário isento' : 'Funcionário com taxa') : '']
+          .filter(Boolean)
+          .join('\n') || undefined,
         profession: profession === 'nutricao' || profession === 'personal' ? profession : undefined,
         crn: profession === 'nutricao' ? crn.trim() || undefined : undefined,
         cref: profession === 'personal' ? cref.trim() || undefined : undefined,
@@ -527,7 +569,7 @@ export function HubBookingWizard({
           name: name.trim(),
           phone: digitsOnlyPhone(phone),
           email: email.trim() || undefined,
-          cpf,
+          cpf: staffExempt && normalizeStaffCode(staffCode).length === 11 ? normalizeStaffCode(staffCode) : cpf,
           birth_date: birthDate,
           insurance: insurance.trim() || undefined,
         },
@@ -1089,6 +1131,23 @@ export function HubBookingWizard({
                   ) : null}
                 </div>
               ) : null}
+              {staffEnabled ? (
+                <div className="space-y-2">
+                  <Label htmlFor="booking-staff">CPF ou matrícula de funcionário</Label>
+                  <Input
+                    id="booking-staff"
+                    value={staffCode}
+                    placeholder="Opcional. Isenta o aluguel da sala."
+                    onChange={(event) => setStaffCode(event.target.value)}
+                    className="h-11"
+                  />
+                  {staffExempt ? (
+                    <p className="text-xs text-emerald-700">
+                      {chargeAmount <= 0 ? 'Isenção aplicada.' : `Taxa de funcionário: ${formatMoney(chargeAmount)}.`}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
               {!roomMode ? (
               <>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1248,10 +1307,10 @@ export function HubBookingWizard({
                           : '—'}
                     </dd>
                   </div>
-                  {roomMode && roomQuote > 0 ? (
+                  {chargeText ? (
                     <div className="col-span-2">
                       <dt className="text-muted-foreground">Valor</dt>
-                      <dd className="font-medium">{formatMoney(roomQuote)} · pendente</dd>
+                      <dd className="font-medium">{chargeText}</dd>
                     </div>
                   ) : null}
                 </dl>
@@ -1308,7 +1367,7 @@ export function HubBookingWizard({
                   ) : null}
                 </dl>
               </section>
-              {roomMode && roomQuote > 0 ? (
+              {roomMode && (chargeAmount > 0 || staffExempt) ? (
                 <div className="space-y-3 rounded-xl border p-4 text-sm">
                   {pixPayload ? (
                     <>
@@ -1316,11 +1375,13 @@ export function HubBookingWizard({
                         Pague este Pix para a academia. A reserva entra pendente e a academia dá a baixa
                         quando o valor cair na conta.
                       </p>
-                      <PixCharge payload={pixPayload} amount={roomQuote} />
+                      <PixCharge payload={pixPayload} amount={chargeAmount} />
                     </>
                   ) : (
                     <p>
-                      A reserva entra pendente. A academia combina o pagamento e dá a baixa na agenda.
+                      {staffExempt && chargeAmount <= 0
+                        ? 'Funcionário isento. A reserva entra sem cobrança de aluguel.'
+                        : 'A reserva entra pendente. A academia combina o pagamento e dá a baixa na agenda.'}
                     </p>
                   )}
                 </div>
@@ -1394,10 +1455,10 @@ export function HubBookingWizard({
                   <dt className="text-muted-foreground">{roomMode ? 'Academia' : 'Clínica'}</dt>
                   <dd className="font-medium">{hub.title}</dd>
                 </div>
-                {roomMode && roomQuote > 0 ? (
+                {chargeText ? (
                   <div className="col-span-2">
                     <dt className="text-muted-foreground">Pagamento</dt>
-                    <dd className="font-medium">{formatMoney(roomQuote)} · pendente</dd>
+                    <dd className="font-medium">{chargeText}</dd>
                   </div>
                 ) : null}
               </dl>
@@ -1408,7 +1469,7 @@ export function HubBookingWizard({
                       ? 'A reserva ficou pendente. Se ainda não pagou, use o Pix abaixo. A academia dá a baixa quando o valor cair na conta.'
                       : 'A reserva ficou pendente para a academia. Ela dá baixa quando receber, deixa fiado ou cobra no mês.'}
                   </p>
-                  {pixPayload ? <PixCharge payload={pixPayload} amount={roomQuote} /> : null}
+                  {pixPayload ? <PixCharge payload={pixPayload} amount={chargeAmount} /> : null}
                 </div>
               ) : null}
               <Button type="button" className="h-12 w-full" onClick={() => handleClose(false)}>

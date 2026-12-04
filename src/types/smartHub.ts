@@ -166,6 +166,10 @@ export interface SmartHubVisualConfig {
   booking_fixed_price?: number;
   /** Chave Pix da academia. O valor cai na conta dela; a reserva continua pendente. */
   booking_pix_key?: string;
+  /** Funcionário identificado por CPF ou matrícula não paga o aluguel. */
+  booking_staff_enabled?: boolean;
+  /** Taxa cobrada no lugar do aluguel. Zero isenta por completo. */
+  booking_staff_fee?: number;
 }
 
 export interface SmartHubValidationIssue {

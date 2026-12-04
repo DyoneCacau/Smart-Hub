@@ -311,6 +311,15 @@ export const BookingService = {
     };
   },
 
+  async staffQuote(slug: string, code: string): Promise<{ matched: boolean; fee: number }> {
+    if (!isSupabaseConfigured) return { matched: false, fee: 0 };
+    const { data, error } = await remoteDb.rpc('smart_hub_staff_quote', { p_slug: slug, p_code: code });
+    if (error || !data || typeof data !== 'object') return { matched: false, fee: 0 };
+    const row = data as { matched?: boolean; fee?: number | string };
+    const fee = Number(row.fee);
+    return { matched: row.matched === true, fee: Number.isFinite(fee) && fee > 0 ? fee : 0 };
+  },
+
   async getAvailability(input: {
     slug: string;
     procedure_id: string;
