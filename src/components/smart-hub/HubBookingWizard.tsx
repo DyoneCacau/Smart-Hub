@@ -155,6 +155,7 @@ export function HubBookingWizard({
   const [staffCode, setStaffCode] = useState('');
   const [isStaff, setIsStaff] = useState(false);
   const [staffMatch, setStaffMatch] = useState<{ matched: boolean; amount: number } | null>(null);
+  const [staffChecking, setStaffChecking] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
 
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -199,22 +200,25 @@ export function HubBookingWizard({
   useEffect(() => {
     if (!roomMode || !isStaff) {
       setStaffMatch(null);
+      setStaffChecking(false);
       return;
     }
     const code = normalizeStaffCode(staffCode);
     if (code.length < 3) {
       setStaffMatch(null);
+      setStaffChecking(false);
       return;
     }
     let cancel = false;
-    const timer = window.setTimeout(() => {
-      void BookingService.staffQuote(hub.slug, code, roomQuote).then((result) => {
-        if (!cancel) setStaffMatch(result);
-      });
-    }, 400);
+    setStaffMatch(null);
+    setStaffChecking(true);
+    void BookingService.staffQuote(hub.slug, code, roomQuote).then((result) => {
+      if (cancel) return;
+      setStaffMatch(result);
+      setStaffChecking(false);
+    });
     return () => {
       cancel = true;
-      window.clearTimeout(timer);
     };
   }, [roomMode, isStaff, staffCode, hub.slug, roomQuote]);
 
@@ -516,6 +520,21 @@ export function HubBookingWizard({
       setFieldError('Selecione a profissão.');
       return false;
     }
+    if (roomMode && isStaff) {
+      const code = normalizeStaffCode(staffCode);
+      if (code.length < 3) {
+        setFieldError('Informe o CPF ou a matrícula do funcionário.');
+        return false;
+      }
+      if (staffChecking || !staffMatch) {
+        setFieldError('Aguarde a conferência do funcionário.');
+        return false;
+      }
+      if (!staffMatch.matched) {
+        setFieldError('Este CPF ou matrícula não está cadastrado como funcionário.');
+        return false;
+      }
+    }
     if (!roomMode) {
       if (!isValidCPF(cpf)) {
         setFieldError('Informe um CPF válido.');
@@ -545,6 +564,11 @@ export function HubBookingWizard({
     }
     if (roomMode) {
       if (!procedure || !selectedRoom || selectedSlots.length === 0) return;
+      if (isStaff && !staffExempt) {
+        setConfirmError('Este CPF ou matrícula não está cadastrado como funcionário.');
+        setStep('patient');
+        return;
+      }
       if (!privacyAccepted) {
         setConfirmError(BOOKING_PUBLIC_ERROR_MESSAGES.privacy_required);
         return;
@@ -560,7 +584,7 @@ export function HubBookingWizard({
         start_times: selectedSlots.map((slot) => slot.start_time),
         idempotency_key: idempotencyRef.current,
         privacy_accepted: true,
-        notes: [notes.trim(), staffExempt ? (chargeAmount <= 0 ? 'Funcionário isento' : 'Funcionário com taxa') : '']
+        notes: [notes.trim(), staffExempt ? (chargeAmount <= 0 ? 'Funcionário isento' : chargeAmount < roomQuote ? 'Funcionário com taxa' : 'Funcionário') : '']
           .filter(Boolean)
           .join('\n') || undefined,
         profession: profession === 'nutricao' || profession === 'personal' ? profession : undefined,
@@ -1090,16 +1114,21 @@ export function HubBookingWizard({
                           onChange={(event) => setStaffCode(event.target.value)}
                           className="h-11"
                         />
-                        {normalizeStaffCode(staffCode).length >= 3 && staffMatch && !staffMatch.matched ? (
-                          <p className="text-xs text-muted-foreground">
-                            Sem isenção para esse código. A reserva segue com o valor normal.
+                        {staffChecking ? (
+                          <p className="text-xs text-muted-foreground">Conferindo o cadastro…</p>
+                        ) : null}
+                        {!staffChecking && normalizeStaffCode(staffCode).length >= 3 && staffMatch && !staffMatch.matched ? (
+                          <p className="text-xs text-destructive">
+                            Funcionário não cadastrado. A reserva não pode continuar.
                           </p>
                         ) : null}
                         {staffExempt ? (
                           <p className="text-xs text-emerald-700">
                             {chargeAmount <= 0
                               ? 'Funcionário confirmado. Sem pagamento.'
-                              : `Desconto aplicado: ${formatMoney(chargeAmount)}.`}
+                              : chargeAmount < roomQuote
+                                ? `Desconto aplicado: ${formatMoney(chargeAmount)}.`
+                                : 'Funcionário confirmado.'}
                           </p>
                         ) : null}
                       </div>
@@ -1280,7 +1309,11 @@ export function HubBookingWizard({
                   {fieldError}
                 </p>
               ) : null}
-              <Button type="submit" className="h-12 w-full">
+              <Button
+                type="submit"
+                className="h-12 w-full"
+                disabled={roomMode && isStaff && (staffChecking || !staffExempt)}
+              >
                 {roomMode ? 'Revisar reserva' : 'Revisar agendamento'}
               </Button>
             </form>
@@ -1408,7 +1441,7 @@ export function HubBookingWizard({
               <Button
                 type="button"
                 className="h-12 w-full"
-                disabled={submitting}
+                disabled={submitting || (roomMode && isStaff && !staffExempt)}
                 onClick={() => void submitConfirm()}
               >
                 {submitting ? (

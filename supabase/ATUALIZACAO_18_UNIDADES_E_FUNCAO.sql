@@ -33,9 +33,7 @@ BEGIN
     AND h.deleted_at IS NULL
     AND h.status = 'published';
 
-  IF v_hub.id IS NULL
-     OR COALESCE(v_hub.visual_config->>'booking_staff_enabled', '') <> 'true'
-     OR length(v_code) < 3 THEN
+  IF v_hub.id IS NULL OR length(v_code) < 3 THEN
     RETURN jsonb_build_object('matched', false, 'amount', v_amount);
   END IF;
 
@@ -52,6 +50,10 @@ BEGIN
       )
   ) THEN
     RETURN jsonb_build_object('matched', false, 'amount', v_amount);
+  END IF;
+
+  IF COALESCE(v_hub.visual_config->>'booking_staff_enabled', '') <> 'true' THEN
+    RETURN jsonb_build_object('matched', true, 'amount', v_amount);
   END IF;
 
   v_mode := COALESCE(v_hub.visual_config->>'booking_staff_mode', 'free');
