@@ -45,10 +45,11 @@ interface ProfessionalFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   professional?: Professional | null;
+  kind: 'employee' | 'external';
   onSave: (data: ProfessionalInput, id?: string) => void;
 }
 
-export function ProfessionalFormDialog({ open, onOpenChange, professional, onSave }: ProfessionalFormDialogProps) {
+export function ProfessionalFormDialog({ open, onOpenChange, professional, kind, onSave }: ProfessionalFormDialogProps) {
   const { segment } = useClinicSettings();
   const { units } = useClinicSpaces();
   const isGym = segment.id === 'academia';
@@ -63,11 +64,11 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
       setForm({
         ...EMPTY_FORM,
         council: segment.defaultCouncil,
-        hire_date: today(),
-        staff_role: segment.id === 'academia' ? 'employee' : 'external',
+        hire_date: kind === 'employee' ? today() : null,
+        staff_role: kind,
       });
     }
-  }, [open, professional, segment.defaultCouncil]);
+  }, [open, professional, segment.defaultCouncil, kind]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,7 +76,11 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
       toast.error('Preencha nome e especialidade / função');
       return;
     }
-    if (form.council && !form.registration?.trim()) {
+    if (kind === 'employee' && !form.cpf?.replace(/\D/g, '') && !form.employee_code?.trim()) {
+      toast.error('Informe o CPF ou a matrícula do funcionário.');
+      return;
+    }
+    if (kind === 'external' && form.council && !form.registration?.trim()) {
       toast.error(`Informe o número do ${form.council} ou selecione "Sem registro"`);
       return;
     }
@@ -84,15 +89,16 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
         ...form,
         name: form.name.trim(),
         specialty: form.specialty.trim(),
-        registration: form.council ? form.registration?.trim() || null : null,
-        email: form.email?.trim() || null,
+        council: kind === 'employee' ? null : form.council,
+        registration: kind === 'employee' ? null : form.council ? form.registration?.trim() || null : null,
+        email: kind === 'external' ? form.email?.trim() || null : null,
         phone: form.phone?.trim() || null,
-        hire_date: form.hire_date || null,
-        birth_date: form.birth_date || null,
-        cpf: form.cpf?.replace(/\D/g, '') || null,
-        employee_code: form.employee_code?.trim() || null,
-        unit_id: form.unit_id || null,
-        staff_role: form.staff_role,
+        hire_date: kind === 'employee' ? form.hire_date || null : null,
+        birth_date: kind === 'employee' ? form.birth_date || null : null,
+        cpf: kind === 'employee' ? form.cpf?.replace(/\D/g, '') || null : null,
+        employee_code: kind === 'employee' ? form.employee_code?.trim() || null : null,
+        unit_id: kind === 'employee' ? form.unit_id || null : null,
+        staff_role: kind,
       },
       professional?.id,
     );
@@ -113,37 +119,22 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {isGym ? <User className="h-5 w-5 text-primary" /> : <Stethoscope className="h-5 w-5 text-primary" />}
-            {professional ? 'Editar profissional' : 'Novo profissional'}
+            {professional
+              ? kind === 'employee'
+                ? 'Editar funcionário'
+                : 'Editar profissional externo'
+              : kind === 'employee'
+                ? 'Novo funcionário'
+                : 'Novo profissional externo'}
           </DialogTitle>
           <DialogDescription>
-            {professional
-              ? 'Atualize os dados do profissional'
-              : `Cadastre um novo profissional ${segment.establishmentOf}`}
+            {kind === 'employee'
+              ? 'Quem trabalha na unidade. O CPF ou a matrícula libera a isenção na reserva.'
+              : 'Quem só usa a sala para locação. Paga o valor normal.'}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              type="button"
-              variant={form.staff_role === 'employee' ? 'default' : 'outline'}
-              onClick={() => setForm({ ...form, staff_role: 'employee' })}
-            >
-              Funcionário
-            </Button>
-            <Button
-              type="button"
-              variant={form.staff_role === 'external' ? 'default' : 'outline'}
-              onClick={() => setForm({ ...form, staff_role: 'external' })}
-            >
-              Profissional externo
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {form.staff_role === 'employee'
-              ? 'Trabalha na unidade. Na reserva online, o CPF ou a matrícula pode isentar ou dar desconto.'
-              : 'Usa a sala para locação. Paga o valor normal da reserva.'}
-          </p>
           <div className="space-y-2">
             <Label htmlFor="professional-name">Nome completo *</Label>
             <Input
@@ -155,13 +146,13 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="professional-specialty">Especialidade / função *</Label>
+            <Label htmlFor="professional-specialty">{kind === 'employee' ? 'Função *' : 'Especialidade *'}</Label>
             <Input
               id="professional-specialty"
               list="professional-specialties"
               value={form.specialty}
               onChange={(e) => setForm({ ...form, specialty: e.target.value })}
-              placeholder={`Ex.: ${segment.specialties[0]}`}
+              placeholder={kind === 'employee' ? 'Professor, recepcionista, estagiário' : `Ex.: ${segment.specialties[0]}`}
             />
             <datalist id="professional-specialties">
               {segment.specialties.map((spec) => (
@@ -170,6 +161,7 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
             </datalist>
           </div>
 
+          {kind === 'external' ? (
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Conselho</Label>
@@ -201,7 +193,9 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
               />
             </div>
           </div>
+          ) : null}
 
+          {kind === 'external' ? (
           <div className="space-y-2">
             <Label htmlFor="professional-email">E-mail</Label>
             <Input
@@ -212,17 +206,21 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
               placeholder="profissional@email.com"
             />
           </div>
+          ) : null}
 
+          <div className="space-y-2">
+            <Label htmlFor="professional-phone">Telefone</Label>
+            <Input
+              id="professional-phone"
+              value={form.phone ?? ''}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              placeholder="(11) 99999-9999"
+            />
+          </div>
+
+          {kind === 'employee' ? (
+          <>
           <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="professional-phone">Telefone</Label>
-              <Input
-                id="professional-phone"
-                value={form.phone ?? ''}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="(11) 99999-9999"
-              />
-            </div>
             <div className="space-y-2">
               <Label htmlFor="professional-cpf">CPF</Label>
               <Input
@@ -232,9 +230,6 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
                 placeholder="000.000.000-00"
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="professional-employee-code">Matrícula</Label>
               <Input
@@ -244,25 +239,26 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
                 placeholder="Código interno"
               />
             </div>
-            <div className="space-y-2">
-              <Label>Unidade em que atua</Label>
-              <Select
-                value={form.unit_id ?? NO_COUNCIL}
-                onValueChange={(value) => setForm({ ...form, unit_id: value === NO_COUNCIL ? null : value })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_COUNCIL}>Não informada</SelectItem>
-                  {units.map((unit) => (
-                    <SelectItem key={unit.id} value={unit.id}>
-                      {unit.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Unidade em que atua</Label>
+            <Select
+              value={form.unit_id ?? NO_COUNCIL}
+              onValueChange={(value) => setForm({ ...form, unit_id: value === NO_COUNCIL ? null : value })}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Selecione" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_COUNCIL}>Não informada</SelectItem>
+                {units.map((unit) => (
+                  <SelectItem key={unit.id} value={unit.id}>
+                    {unit.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -285,6 +281,8 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
               />
             </div>
           </div>
+          </>
+          ) : null}
 
           <div className="flex items-center justify-between">
             <Label htmlFor="professional-active">Profissional ativo</Label>

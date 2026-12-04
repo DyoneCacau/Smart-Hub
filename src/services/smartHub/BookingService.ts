@@ -311,19 +311,20 @@ export const BookingService = {
     };
   },
 
-  async staffQuote(slug: string, code: string, amount: number): Promise<{ matched: boolean; amount: number }> {
-    if (!isSupabaseConfigured) return { matched: false, amount };
+  async staffQuote(slug: string, code: string, amount: number): Promise<{ matched: boolean; amount: number; name: string }> {
+    if (!isSupabaseConfigured) return { matched: false, amount, name: '' };
     const { data, error } = await remoteDb.rpc('smart_hub_staff_quote', {
       p_slug: slug,
       p_code: code,
       p_amount: amount,
     });
-    if (error || !data || typeof data !== 'object') return { matched: false, amount };
-    const row = data as { matched?: boolean; amount?: number | string };
+    if (error || !data || typeof data !== 'object') return { matched: false, amount, name: '' };
+    const row = data as { matched?: boolean; amount?: number | string; name?: string };
     const next = Number(row.amount);
     return {
       matched: row.matched === true,
       amount: Number.isFinite(next) && next >= 0 ? next : amount,
+      name: typeof row.name === 'string' ? row.name : '',
     };
   },
 

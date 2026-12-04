@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { PermissionsPanel } from '@/components/scheduling/PermissionsPanel';
 import { PixKeyField } from '@/components/scheduling/PixKeyField';
 import { RoomsSettingsCard, UnitsSettingsCard } from '@/components/scheduling/RoomsSettingsCard';
+import { TeamSettingsCard } from '@/components/scheduling/TeamSettingsCard';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { useAuth } from '@/hooks/useAuth';
@@ -45,7 +46,7 @@ export default function ClinicSettings() {
   const { settings, isConfigured, businessHours, saveSettings } = useClinicSettings();
   const { procedures, addProcedureTemplates } = useProcedures();
   const { confirmWithPassword, passwordGate } = usePasswordGate();
-  const [settingsTab, setSettingsTab] = useState<'geral' | 'unidades' | 'pagamento' | 'permissoes'>('geral');
+  const [settingsTab, setSettingsTab] = useState<'geral' | 'unidades' | 'equipe' | 'pagamento' | 'permissoes'>('geral');
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [pixRevealed, setPixRevealed] = useState(false);
@@ -289,12 +290,14 @@ export default function ClinicSettings() {
             if (value === 'pagamento') void openPaymentTab();
             else if (value === 'permissoes') void openPermissionsTab();
             else if (value === 'unidades') setSettingsTab('unidades');
+            else if (value === 'equipe') setSettingsTab('equipe');
             else setSettingsTab('geral');
           }}
         >
           <TabsList>
             <TabsTrigger value="geral">Geral</TabsTrigger>
             <TabsTrigger value="unidades">Unidades</TabsTrigger>
+            <TabsTrigger value="equipe">Equipe</TabsTrigger>
             {showPaymentTab ? <TabsTrigger value="pagamento">Pagamento</TabsTrigger> : null}
             <TabsTrigger value="permissoes">Permissões</TabsTrigger>
           </TabsList>
@@ -416,6 +419,8 @@ export default function ClinicSettings() {
         {segmentId === 'academia' && settingsTab === 'geral' ? <RoomsSettingsCard /> : null}
         </>
         ) : null}
+
+        {settingsTab === 'equipe' ? <TeamSettingsCard /> : null}
 
         {settingsTab === 'unidades' ? <UnitsSettingsCard /> : null}
 

@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { professionalRegistration, useAppointments, useProfessionals } from '@/hooks/useScheduling';
@@ -51,6 +52,7 @@ export default function Professionals() {
   const [specialtyFilter, setSpecialtyFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selected, setSelected] = useState<Professional | null>(null);
+  const [kind, setKind] = useState<'employee' | 'external'>('employee');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Professional | null>(null);
 
@@ -68,9 +70,10 @@ export default function Professionals() {
       if (specialtyFilter !== 'all' && p.specialty !== specialtyFilter) return false;
       if (statusFilter === 'active' && !p.is_active) return false;
       if (statusFilter === 'inactive' && p.is_active) return false;
+      if (p.staff_role !== kind) return false;
       return true;
     });
-  }, [professionals, search, specialtyFilter, statusFilter]);
+  }, [professionals, search, specialtyFilter, statusFilter, kind]);
 
   const stats = [
     { label: 'Total', value: professionals.length, icon: Stethoscope, color: 'bg-blue-100 text-blue-600', valueClass: '' },
@@ -145,7 +148,7 @@ export default function Professionals() {
       actions={
         <Button onClick={() => void openForm(null)}>
           <Plus className="mr-2 h-4 w-4" />
-          Novo {proSingular.toLowerCase()}
+          {kind === 'employee' ? 'Novo funcionário' : 'Novo profissional externo'}
         </Button>
       }
     >
@@ -167,6 +170,13 @@ export default function Professionals() {
             </Card>
           ))}
         </div>
+
+        <Tabs value={kind} onValueChange={(value) => setKind(value === 'external' ? 'external' : 'employee')}>
+          <TabsList className="grid w-full max-w-md grid-cols-2">
+            <TabsTrigger value="employee">Funcionários</TabsTrigger>
+            <TabsTrigger value="external">Profissionais externos</TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         <Card>
           <CardContent className="pt-6">
@@ -335,7 +345,13 @@ export default function Professionals() {
         </DialogContent>
       </Dialog>
 
-      <ProfessionalFormDialog open={formOpen} onOpenChange={setFormOpen} professional={editing} onSave={handleSave} />
+      <ProfessionalFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        professional={editing}
+        kind={editing?.staff_role === 'external' ? 'external' : editing ? 'employee' : kind}
+        onSave={handleSave}
+      />
       {passwordGate}
     </AppLayout>
   );
