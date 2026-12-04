@@ -9,7 +9,6 @@ import {
   ShieldCheck,
   Sparkles,
   Stethoscope,
-  UserCog,
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -60,7 +59,6 @@ function Sidebar() {
     { label: 'Smart Hub', path: '/smart-hub', icon: Sparkles, feature: 'smart_hub' },
     { label: 'Conectar API Oficial', path: '/whatsapp', icon: MessageCircle, feature: 'whatsapp' },
     { label: 'Configurações', path: '/configuracoes', icon: Settings, feature: 'configuracoes' },
-    { label: 'Equipe', path: '/configuracoes?aba=equipe', icon: UserCog, feature: 'configuracoes' },
   ].filter((item) => !item.feature || can(item.feature, 'can_view'));
 
   return (
@@ -75,12 +73,7 @@ function Sidebar() {
       <nav className="overflow-x-auto px-3 py-2 sm:overflow-visible sm:py-0">
         <ul className="flex min-w-max gap-1 sm:min-w-0 sm:flex-col">
           {mainNav.map(({ label, path, icon: Icon }) => {
-            const onTeam = location.pathname === '/configuracoes' && location.search.includes('aba=equipe');
-            const isActive = path.includes('aba=equipe')
-              ? onTeam
-              : path === '/configuracoes'
-                ? location.pathname === '/configuracoes' && !onTeam
-                : location.pathname === path || location.pathname.startsWith(`${path}/`);
+            const isActive = location.pathname === path || location.pathname.startsWith(`${path}/`);
             return (
               <li key={path}>
                 <Link
