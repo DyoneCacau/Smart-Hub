@@ -170,39 +170,40 @@ export function TeamSettingsCard() {
     <div className="space-y-4">
       {notice ? <p className="text-sm text-amber-700">{notice}</p> : null}
       <Card>
-        <CardHeader>
+        <CardHeader className="space-y-1 pb-3">
           <CardTitle className="text-lg">Funções</CardTitle>
           <CardDescription>
-            Crie, renomeie ou exclua. O funcionário escolhe uma destas funções. O administrador com acesso total é criado
-            pelo superadmin.
+            O funcionário escolhe uma destas. O administrador total é criado pelo superadmin.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {roles.map((role) => (
-            <div key={role.id} className="flex flex-wrap items-center gap-2">
-              <Input
-                value={roleDrafts[role.id] ?? role.name}
-                onChange={(event) => setRoleDrafts((current) => ({ ...current, [role.id]: event.target.value }))}
-              />
-              <Button type="button" variant="secondary" onClick={() => void renameRole(role)}>
-                Salvar
-              </Button>
-              <Button type="button" variant="outline" onClick={() => void removeRole(role)}>
-                Excluir
-              </Button>
-            </div>
-          ))}
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-[220px] flex-1 space-y-2">
-              <Label htmlFor="job-role">Nova função</Label>
-              <Input
-                id="job-role"
-                value={roleName}
-                placeholder="Ex.: Gerente da academia"
-                onChange={(event) => setRoleName(event.target.value)}
-              />
-            </div>
-            <Button type="button" onClick={() => void createRole()} disabled={savingRole || Boolean(notice)}>
+          <div className="grid gap-2 lg:grid-cols-2">
+            {roles.map((role) => (
+              <div key={role.id} className="flex items-center gap-2">
+                <Input
+                  className="h-9 w-auto min-w-0 flex-1"
+                  value={roleDrafts[role.id] ?? role.name}
+                  onChange={(event) => setRoleDrafts((current) => ({ ...current, [role.id]: event.target.value }))}
+                />
+                <Button type="button" size="sm" variant="secondary" className="shrink-0" onClick={() => void renameRole(role)}>
+                  Salvar
+                </Button>
+                <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => void removeRole(role)}>
+                  Excluir
+                </Button>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Label htmlFor="job-role" className="shrink-0">Nova função</Label>
+            <Input
+              id="job-role"
+              className="h-9 w-auto min-w-[12rem] max-w-xs flex-1"
+              value={roleName}
+              placeholder="Ex.: Gerente da academia"
+              onChange={(event) => setRoleName(event.target.value)}
+            />
+            <Button type="button" size="sm" onClick={() => void createRole()} disabled={savingRole || Boolean(notice)}>
               Criar função
             </Button>
           </div>
@@ -214,38 +215,42 @@ export function TeamSettingsCard() {
           <CardTitle className="text-lg">Usuários da plataforma</CardTitle>
           <CardDescription>Quem entra com e-mail e senha e usa o sistema nesta conta.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          {users.map((person) => (
-            <div key={person.userId} className="rounded-lg border px-3 py-2 text-sm">
-              <p className="font-medium">{person.name || person.email}</p>
-              <p className="text-muted-foreground">
-                {person.email}
-                {person.isOwner ? ' · Administrador' : person.roleName ? ` · ${person.roleName}` : ''}
-              </p>
-            </div>
-          ))}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
+        <CardContent className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {users.map((person) => (
+              <div key={person.userId} className="rounded-md border px-3 py-2 text-sm">
+                <span className="font-medium">{person.name || person.email}</span>
+                <span className="text-muted-foreground">
+                  {' · '}
+                  {person.email}
+                  {person.isOwner ? ' · Administrador' : person.roleName ? ` · ${person.roleName}` : ''}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[10rem] flex-1 space-y-1">
               <Label htmlFor="team-name">Nome completo</Label>
-              <Input id="team-name" value={personName} onChange={(event) => setPersonName(event.target.value)} />
+              <Input id="team-name" className="h-9" value={personName} onChange={(event) => setPersonName(event.target.value)} />
             </div>
-            <div className="space-y-2">
+            <div className="min-w-[12rem] flex-1 space-y-1">
               <Label htmlFor="team-email">E-mail</Label>
-              <Input id="team-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+              <Input id="team-email" className="h-9" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
             </div>
-            <div className="space-y-2">
+            <div className="w-36 space-y-1">
               <Label htmlFor="team-password">Senha inicial</Label>
               <Input
                 id="team-password"
+                className="h-9"
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
             </div>
-            <div className="space-y-2">
+            <div className="w-40 space-y-1">
               <Label>Função</Label>
               <Select value={roleId} onValueChange={setRoleId}>
-                <SelectTrigger>
+                <SelectTrigger className="h-9">
                   <SelectValue placeholder="Selecione" />
                 </SelectTrigger>
                 <SelectContent>
@@ -257,10 +262,10 @@ export function TeamSettingsCard() {
                 </SelectContent>
               </Select>
             </div>
+            <Button type="button" className="h-9" onClick={() => void createUser()} disabled={savingUser || Boolean(notice)}>
+              Criar usuário
+            </Button>
           </div>
-          <Button type="button" onClick={() => void createUser()} disabled={savingUser || Boolean(notice)}>
-            Criar usuário
-          </Button>
         </CardContent>
       </Card>
     </div>
