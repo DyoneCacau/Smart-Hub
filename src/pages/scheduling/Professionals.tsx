@@ -223,9 +223,14 @@ export default function Professionals() {
                         <h3 className="truncate font-semibold">{professional.name}</h3>
                         <p className="text-sm text-muted-foreground">{professional.specialty}</p>
                       </div>
-                      <Badge variant={professional.is_active ? 'default' : 'secondary'}>
-                        {professional.is_active ? 'Ativo' : 'Inativo'}
-                      </Badge>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <Badge variant={professional.is_active ? 'default' : 'secondary'}>
+                          {professional.is_active ? 'Ativo' : 'Inativo'}
+                        </Badge>
+                        <Badge variant="outline">
+                          {professional.staff_role === 'employee' ? 'Funcionário' : 'Externo'}
+                        </Badge>
+                      </div>
                     </div>
                     <div className="mt-3 space-y-1 text-sm text-muted-foreground">
                       {professionalRegistration(professional) && (

@@ -247,6 +247,7 @@ export function AppointmentFormDialog({
           cpf: null,
           employee_code: null,
           unit_id: null,
+          staff_role: 'external',
         }).id;
       }
     }

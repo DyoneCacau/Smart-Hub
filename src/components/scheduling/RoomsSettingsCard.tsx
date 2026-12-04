@@ -40,11 +40,11 @@ function UnitEditor({
 }) {
   const active = rooms.filter((room) => room.isActive).sort((a, b) => a.sortOrder - b.sortOrder);
   const [name, setName] = useState(unit.name);
-  const [count, setCount] = useState(String(Math.max(active.length, 1)));
+  const [count, setCount] = useState(String(active.length));
   const [busy, setBusy] = useState(false);
 
   useEffect(() => setName(unit.name), [unit.name]);
-  useEffect(() => setCount(String(Math.max(active.length, 1))), [active.length]);
+  useEffect(() => setCount(String(active.length)), [active.length]);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -72,11 +72,11 @@ function UnitEditor({
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`rooms-${unit.id}`}>Quantas salas</Label>
+          <Label htmlFor={`rooms-${unit.id}`}>Salas para locação</Label>
           <Input
             id={`rooms-${unit.id}`}
             type="number"
-            min={1}
+            min={0}
             max={30}
             value={count}
             onChange={(event) => setCount(event.target.value)}
@@ -157,32 +157,13 @@ function RoomName({ room, onRename }: { room: ClinicRoom; onRename: (name: strin
 
 export function RoomsSettingsCard() {
   const spaces = useClinicSpaces();
-  const [unitName, setUnitName] = useState('Unidade 1');
-  const [roomCount, setRoomCount] = useState('1');
-  const [busy, setBusy] = useState(false);
-  const hasUnits = spaces.units.length > 0;
-
-  const create = async () => {
-    setBusy(true);
-    try {
-      await spaces.createUnit(unitName, Number(roomCount));
-      toast.success('Salas salvas. Elas já aparecem no agendamento.');
-      setUnitName(`Unidade ${spaces.units.length + 2}`);
-      setRoomCount('1');
-    } catch (error) {
-      toast.error(explain(error));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">Unidades e salas</CardTitle>
+        <CardTitle className="text-lg">Salas para locação</CardTitle>
         <CardDescription>
-          Crie uma unidade para cada endereço. A agenda filtra por unidade e usa a cor escolhida. Em cada
-          uma, informe quantas salas existem.
+          As unidades são criadas em Configurações, na aba Unidades. Aqui você diz quantas salas cada uma aluga. Zero significa que a unidade existe, mas não tem sala para locação.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -206,7 +187,7 @@ export function RoomsSettingsCard() {
               key={unit.id}
               unit={unit}
               rooms={spaces.rooms.filter((room) => room.unitId === unit.id)}
-              canRemove={spaces.units.length > 1}
+              canRemove={false}
               onRename={(name) => spaces.renameUnit(unit.id, name)}
               onCount={(count) => spaces.setRoomCount(unit.id, count)}
               onColor={(color) => spaces.setUnitColor(unit.id, color)}
@@ -215,32 +196,124 @@ export function RoomsSettingsCard() {
             />
           ))}
 
-        {!spaces.missingSchema && (
-          <div className="space-y-3 rounded-lg border border-dashed p-4">
-            <p className="text-sm font-medium">{hasUnits ? 'Adicionar outra unidade' : 'Esta academia começa com 1 sala'}</p>
-            <div className="grid gap-3 sm:grid-cols-[1fr_8rem_auto] sm:items-end">
-              <div className="space-y-2">
-                <Label htmlFor="new-unit">Nome da unidade</Label>
-                <Input id="new-unit" value={unitName} onChange={(event) => setUnitName(event.target.value)} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="new-room-count">Quantas salas</Label>
-                <Input
-                  id="new-room-count"
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={roomCount}
-                  onChange={(event) => setRoomCount(event.target.value)}
-                />
-              </div>
-              <Button type="button" onClick={() => void create()} disabled={busy || spaces.isLoading}>
-                {hasUnits ? 'Adicionar unidade' : 'Criar salas'}
-              </Button>
-            </div>
-          </div>
-        )}
+        {!spaces.missingSchema && spaces.units.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Crie as unidades em Configurações, aba Unidades. Depois informe aqui quantas salas cada uma aluga.</p>
+        ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+export function UnitsSettingsCard() {
+  const spaces = useClinicSpaces();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const create = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      toast.error('Informe o nome da unidade.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await spaces.createUnit(trimmed, 0);
+      setName('');
+      toast.success('Unidade criada. Se ela tiver sala para locação, informe na área de salas.');
+    } catch (error) {
+      toast.error(explain(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg">Unidades</CardTitle>
+        <CardDescription>
+          Cada endereço da clínica ou academia. Uma unidade pode existir sem sala para locação.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {spaces.units
+          .slice()
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map((unit) => {
+            const rooms = spaces.rooms.filter((room) => room.unitId === unit.id && room.isActive).length;
+            return (
+              <UnitNameRow
+                key={unit.id}
+                unit={unit}
+                roomLabel={rooms === 0 ? 'Sem sala para locação' : `${rooms} sala${rooms > 1 ? 's' : ''} para locação`}
+                onRename={(next) => spaces.renameUnit(unit.id, next)}
+                onRemove={() => spaces.removeUnit(unit.id)}
+              />
+            );
+          })}
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-[220px] flex-1 space-y-2">
+            <Label htmlFor="unit-name">Nova unidade</Label>
+            <Input
+              id="unit-name"
+              value={name}
+              placeholder="Ex.: Unidade Centro"
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <Button type="button" onClick={() => void create()} disabled={busy || spaces.isLoading}>
+            Criar unidade
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function UnitNameRow({
+  unit,
+  roomLabel,
+  onRename,
+  onRemove,
+}: {
+  unit: ClinicUnit;
+  roomLabel: string;
+  onRename: (name: string) => Promise<void>;
+  onRemove: () => Promise<void>;
+}) {
+  const [name, setName] = useState(unit.name);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setName(unit.name), [unit.name]);
+
+  return (
+    <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
+      <div className="min-w-[220px] flex-1 space-y-2">
+        <Label htmlFor={`unit-name-${unit.id}`}>Nome</Label>
+        <Input
+          id={`unit-name-${unit.id}`}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          onBlur={() => {
+            if (name.trim() && name.trim() !== unit.name) {
+              setBusy(true);
+              void onRename(name).finally(() => setBusy(false));
+            }
+          }}
+          disabled={busy}
+        />
+        <p className="text-xs text-muted-foreground">{roomLabel}</p>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void onRemove().finally(() => setBusy(false));
+        }}
+      >
+        Remover
+      </Button>
+    </div>
   );
 }

@@ -14,6 +14,8 @@ export interface Professional {
   /** Matrícula interna, diferente do registro do conselho. */
   employee_code: string | null;
   unit_id: string | null;
+  /** Funcionário da casa ou profissional externo que só aluga a sala. */
+  staff_role: 'employee' | 'external';
 }
 
 export type ProfessionalInput = Omit<Professional, 'id'>;

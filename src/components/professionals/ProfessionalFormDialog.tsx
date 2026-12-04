@@ -38,6 +38,7 @@ const EMPTY_FORM: ProfessionalInput = {
   cpf: null,
   employee_code: null,
   unit_id: null,
+  staff_role: 'external',
 };
 
 interface ProfessionalFormDialogProps {
@@ -59,7 +60,12 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
       const { id: _id, ...rest } = professional;
       setForm(rest);
     } else {
-      setForm({ ...EMPTY_FORM, council: segment.defaultCouncil, hire_date: today() });
+      setForm({
+        ...EMPTY_FORM,
+        council: segment.defaultCouncil,
+        hire_date: today(),
+        staff_role: segment.id === 'academia' ? 'employee' : 'external',
+      });
     }
   }, [open, professional, segment.defaultCouncil]);
 
@@ -86,6 +92,7 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
         cpf: form.cpf?.replace(/\D/g, '') || null,
         employee_code: form.employee_code?.trim() || null,
         unit_id: form.unit_id || null,
+        staff_role: form.staff_role,
       },
       professional?.id,
     );
@@ -116,6 +123,27 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant={form.staff_role === 'employee' ? 'default' : 'outline'}
+              onClick={() => setForm({ ...form, staff_role: 'employee' })}
+            >
+              Funcionário
+            </Button>
+            <Button
+              type="button"
+              variant={form.staff_role === 'external' ? 'default' : 'outline'}
+              onClick={() => setForm({ ...form, staff_role: 'external' })}
+            >
+              Profissional externo
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {form.staff_role === 'employee'
+              ? 'Trabalha na unidade. Na reserva online, o CPF ou a matrícula pode isentar ou dar desconto.'
+              : 'Usa a sala para locação. Paga o valor normal da reserva.'}
+          </p>
           <div className="space-y-2">
             <Label htmlFor="professional-name">Nome completo *</Label>
             <Input

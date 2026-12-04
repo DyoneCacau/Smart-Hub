@@ -41,6 +41,7 @@ const PROFESSIONALS_SPEC: RemoteCollectionSpec<Professional> = {
     cpf: 'cpf',
     employee_code: 'employee_code',
     unit_id: 'unit_id',
+    staff_role: 'staff_role',
   },
   fromRow: (row: Row) => ({
     id: str(row.id),
@@ -56,6 +57,7 @@ const PROFESSIONALS_SPEC: RemoteCollectionSpec<Professional> = {
     cpf: strOrNull(row.cpf),
     employee_code: strOrNull(row.employee_code),
     unit_id: strOrNull(row.unit_id),
+    staff_role: row.staff_role === 'employee' ? 'employee' : 'external',
   }),
 };
 

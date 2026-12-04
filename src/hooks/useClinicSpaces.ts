@@ -158,7 +158,7 @@ export function useClinicSpaces() {
   const createUnit = async (name: string, roomCount: number) => {
     const spaces = current();
     const unitName = name.trim() || `Unidade ${spaces.units.length + 1}`;
-    const count = Math.max(1, Math.min(30, Math.round(roomCount) || 1));
+    const count = Math.max(0, Math.min(30, Math.round(roomCount) || 0));
     if (!isSupabaseConfigured) {
       const unit: ClinicUnit = {
         id: createLocalId(),
@@ -187,7 +187,7 @@ export function useClinicSpaces() {
   };
 
   const setRoomCount = async (unitId: string, roomCount: number) => {
-    const count = Math.max(1, Math.min(30, Math.round(roomCount) || 1));
+    const count = Math.max(0, Math.min(30, Math.round(roomCount) || 0));
     if (!isSupabaseConfigured) {
       applyLocal(unitId, count);
       await refresh();

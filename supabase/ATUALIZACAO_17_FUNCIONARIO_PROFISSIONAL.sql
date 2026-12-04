@@ -5,7 +5,12 @@ ALTER TABLE public.professionals
   ADD COLUMN IF NOT EXISTS birth_date DATE,
   ADD COLUMN IF NOT EXISTS cpf TEXT,
   ADD COLUMN IF NOT EXISTS employee_code TEXT,
-  ADD COLUMN IF NOT EXISTS unit_id UUID REFERENCES public.clinic_units(id) ON DELETE SET NULL;
+  ADD COLUMN IF NOT EXISTS unit_id UUID REFERENCES public.clinic_units(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS staff_role TEXT NOT NULL DEFAULT 'external';
+
+ALTER TABLE public.professionals DROP CONSTRAINT IF EXISTS professionals_staff_role_check;
+ALTER TABLE public.professionals
+  ADD CONSTRAINT professionals_staff_role_check CHECK (staff_role IN ('employee', 'external'));
 
 DROP FUNCTION IF EXISTS public.smart_hub_staff_quote(TEXT, TEXT);
 
@@ -41,6 +46,7 @@ BEGIN
     FROM public.professionals p
     WHERE p.clinic_id = v_hub.clinic_id
       AND p.is_active
+      AND COALESCE(p.staff_role, 'external') = 'employee'
       AND (
         (length(v_digits) = 11 AND regexp_replace(COALESCE(p.cpf, ''), '\D', '', 'g') = v_digits)
         OR upper(regexp_replace(COALESCE(p.employee_code, ''), '[^0-9A-Za-z]', '', 'g')) = v_code
