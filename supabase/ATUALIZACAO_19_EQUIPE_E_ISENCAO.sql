@@ -257,7 +257,7 @@ BEGIN
   ORDER BY p.created_at
   LIMIT 1;
 
-  IF v_name IS NULL OR COALESCE(v_hub.visual_config->>'booking_staff_enabled', '') <> 'true' THEN
+  IF v_name IS NULL THEN
     RETURN jsonb_build_object('matched', false, 'amount', v_amount, 'name', '');
   END IF;
 
@@ -286,7 +286,6 @@ BEGIN
     WHERE p.clinic_id = NEW.clinic_id
       AND p.is_active
       AND COALESCE(p.staff_role, 'external') = 'employee'
-      AND COALESCE(h.visual_config->>'booking_staff_enabled', '') = 'true'
       AND h.deleted_at IS NULL
       AND (
         (length(v_digits) = 11 AND regexp_replace(COALESCE(p.cpf, ''), '\D', '', 'g') = v_digits)

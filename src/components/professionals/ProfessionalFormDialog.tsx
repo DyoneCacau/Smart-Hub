@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { useClinicSpaces } from '@/hooks/useClinicSpaces';
+import { remoteDb } from '@/integrations/supabase/remoteDb';
 import { PROFESSIONAL_COUNCILS } from '@/lib/healthSegments';
 import { formatCPF } from '@/lib/patientFormat';
 import type { Professional, ProfessionalInput } from '@/types/scheduling';
@@ -54,6 +55,7 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, kind,
   const { units } = useClinicSpaces();
   const isGym = segment.id === 'academia';
   const [form, setForm] = useState<ProfessionalInput>(EMPTY_FORM);
+  const [jobRoles, setJobRoles] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -69,6 +71,14 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, kind,
       });
     }
   }, [open, professional, segment.defaultCouncil, kind]);
+
+  useEffect(() => {
+    if (!open || kind !== 'employee') return;
+    void remoteDb.rpc('list_clinic_team').then(({ data }) => {
+      const payload = (data || {}) as { roles?: Array<{ name?: string }> };
+      setJobRoles((payload.roles || []).map((role) => String(role.name || '')).filter(Boolean));
+    });
+  }, [open, kind]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,14 +155,37 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, kind,
             />
           </div>
 
+          {kind === 'employee' ? (
+            <div className="space-y-2">
+              <Label>Função *</Label>
+              <Select value={form.specialty || undefined} onValueChange={(value) => setForm({ ...form, specialty: value })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione a função cadastrada" />
+                </SelectTrigger>
+                <SelectContent>
+                  {jobRoles.map((role) => (
+                    <SelectItem key={role} value={role}>
+                      {role}
+                    </SelectItem>
+                  ))}
+                  {form.specialty && !jobRoles.includes(form.specialty) ? (
+                    <SelectItem value={form.specialty}>{form.specialty}</SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
+              {jobRoles.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Crie as funções em Configurações, aba Equipe.</p>
+              ) : null}
+            </div>
+          ) : (
           <div className="space-y-2">
-            <Label htmlFor="professional-specialty">{kind === 'employee' ? 'Função *' : 'Especialidade *'}</Label>
+            <Label htmlFor="professional-specialty">Especialidade *</Label>
             <Input
               id="professional-specialty"
               list="professional-specialties"
               value={form.specialty}
               onChange={(e) => setForm({ ...form, specialty: e.target.value })}
-              placeholder={kind === 'employee' ? 'Professor, recepcionista, estagiário' : `Ex.: ${segment.specialties[0]}`}
+              placeholder={`Ex.: ${segment.specialties[0]}`}
             />
             <datalist id="professional-specialties">
               {segment.specialties.map((spec) => (
@@ -160,6 +193,7 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, kind,
               ))}
             </datalist>
           </div>
+          )}
 
           {kind === 'external' ? (
           <div className="grid grid-cols-2 gap-4">

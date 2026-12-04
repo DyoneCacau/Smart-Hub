@@ -33,6 +33,7 @@ export function TeamSettingsCard() {
   const [roleId, setRoleId] = useState('');
   const [savingRole, setSavingRole] = useState(false);
   const [savingUser, setSavingUser] = useState(false);
+  const [roleDrafts, setRoleDrafts] = useState<Record<string, string>>({});
 
   const load = async () => {
     setLoading(true);
@@ -57,6 +58,7 @@ export function TeamSettingsCard() {
     }));
     setNotice('');
     setRoles(nextRoles);
+    setRoleDrafts(Object.fromEntries(nextRoles.map((role) => [role.id, role.name])));
     setUsers(
       (payload.users || []).map((person) => ({
         userId: String(person.user_id),
@@ -89,6 +91,32 @@ export function TeamSettingsCard() {
     }
     setRoleName('');
     toast.success('Função criada');
+    await load();
+  };
+
+  const renameRole = async (role: JobRole) => {
+    const name = (roleDrafts[role.id] || '').trim();
+    if (name.length < 2) {
+      toast.error('Informe o nome da função.');
+      return;
+    }
+    if (name === role.name) return;
+    const { error } = await remoteDb.rpc('update_clinic_job_role', { p_id: role.id, p_name: name });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success('Função atualizada');
+    await load();
+  };
+
+  const removeRole = async (role: JobRole) => {
+    const { error } = await remoteDb.rpc('delete_clinic_job_role', { p_id: role.id });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success('Função excluída');
     await load();
   };
 
@@ -145,15 +173,24 @@ export function TeamSettingsCard() {
         <CardHeader>
           <CardTitle className="text-lg">Funções</CardTitle>
           <CardDescription>
-            Recepcionista, gerente, professor, estagiário ou outro nome. O administrador com acesso total é criado pelo
-            superadmin no primeiro acesso da conta.
+            Crie, renomeie ou exclua. O funcionário escolhe uma destas funções. O administrador com acesso total é criado
+            pelo superadmin.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {roles.map((role) => (
-            <p key={role.id} className="rounded-lg border px-3 py-2 text-sm">
-              {role.name}
-            </p>
+            <div key={role.id} className="flex flex-wrap items-center gap-2">
+              <Input
+                value={roleDrafts[role.id] ?? role.name}
+                onChange={(event) => setRoleDrafts((current) => ({ ...current, [role.id]: event.target.value }))}
+              />
+              <Button type="button" variant="secondary" onClick={() => void renameRole(role)}>
+                Salvar
+              </Button>
+              <Button type="button" variant="outline" onClick={() => void removeRole(role)}>
+                Excluir
+              </Button>
+            </div>
           ))}
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-[220px] flex-1 space-y-2">
