@@ -243,6 +243,10 @@ export function AppointmentFormDialog({
           phone: patientPhone.trim() || null,
           is_active: true,
           hire_date: null,
+          birth_date: null,
+          cpf: null,
+          employee_code: null,
+          unit_id: null,
         }).id;
       }
     }

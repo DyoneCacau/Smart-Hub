@@ -37,6 +37,10 @@ const PROFESSIONALS_SPEC: RemoteCollectionSpec<Professional> = {
     phone: 'phone',
     is_active: 'is_active',
     hire_date: 'hire_date',
+    birth_date: 'birth_date',
+    cpf: 'cpf',
+    employee_code: 'employee_code',
+    unit_id: 'unit_id',
   },
   fromRow: (row: Row) => ({
     id: str(row.id),
@@ -48,6 +52,10 @@ const PROFESSIONALS_SPEC: RemoteCollectionSpec<Professional> = {
     phone: strOrNull(row.phone),
     is_active: row.is_active !== false,
     hire_date: strOrNull(row.hire_date),
+    birth_date: strOrNull(row.birth_date),
+    cpf: strOrNull(row.cpf),
+    employee_code: strOrNull(row.employee_code),
+    unit_id: strOrNull(row.unit_id),
   }),
 };
 

@@ -153,7 +153,8 @@ export function HubBookingWizard({
   const [cref, setCref] = useState('');
   const [notes, setNotes] = useState('');
   const [staffCode, setStaffCode] = useState('');
-  const [staffMatch, setStaffMatch] = useState<{ matched: boolean; fee: number } | null>(null);
+  const [isStaff, setIsStaff] = useState(false);
+  const [staffMatch, setStaffMatch] = useState<{ matched: boolean; amount: number } | null>(null);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
 
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -184,8 +185,8 @@ export function HubBookingWizard({
     });
   }, [roomMode, hub.visual_config, selectedRoom?.id, selectedSlots.length]);
   const staffEnabled = roomMode && hub.visual_config?.booking_staff_enabled === true;
-  const staffExempt = staffEnabled && staffMatch?.matched === true;
-  const chargeAmount = staffExempt ? staffMatch?.fee || 0 : roomQuote;
+  const staffExempt = staffEnabled && isStaff && staffMatch?.matched === true;
+  const chargeAmount = staffExempt ? staffMatch?.amount ?? roomQuote : roomQuote;
   const pixPayload = useMemo(() => {
     if (!roomMode || chargeAmount <= 0) return null;
     return pixCopiaECola({
@@ -197,7 +198,7 @@ export function HubBookingWizard({
   }, [roomMode, hub.visual_config?.booking_pix_key, hub.title, hub.contact_address, chargeAmount]);
 
   useEffect(() => {
-    if (!staffEnabled) {
+    if (!staffEnabled || !isStaff) {
       setStaffMatch(null);
       return;
     }
@@ -208,7 +209,7 @@ export function HubBookingWizard({
     }
     let cancel = false;
     const timer = window.setTimeout(() => {
-      void BookingService.staffQuote(hub.slug, code).then((result) => {
+      void BookingService.staffQuote(hub.slug, code, roomQuote).then((result) => {
         if (!cancel) setStaffMatch(result);
       });
     }, 400);
@@ -216,14 +217,14 @@ export function HubBookingWizard({
       cancel = true;
       window.clearTimeout(timer);
     };
-  }, [staffEnabled, staffCode, hub.slug]);
+  }, [staffEnabled, isStaff, staffCode, hub.slug, roomQuote]);
 
   const chargeText = !roomMode
     ? ''
     : staffExempt && chargeAmount <= 0
       ? 'Isento'
       : staffExempt
-        ? `${formatMoney(chargeAmount)} · taxa de funcionário`
+        ? `${formatMoney(chargeAmount)} · desconto de funcionário`
         : chargeAmount > 0
           ? `${formatMoney(chargeAmount)} · pendente`
           : '';
@@ -261,6 +262,7 @@ export function HubBookingWizard({
     setCref('');
     setNotes('');
     setStaffCode('');
+    setIsStaff(false);
     setStaffMatch(null);
     setPrivacyAccepted(false);
     setFieldError(null);
@@ -1132,19 +1134,30 @@ export function HubBookingWizard({
                 </div>
               ) : null}
               {staffEnabled ? (
-                <div className="space-y-2">
-                  <Label htmlFor="booking-staff">CPF ou matrícula de funcionário</Label>
-                  <Input
-                    id="booking-staff"
-                    value={staffCode}
-                    placeholder="Opcional. Isenta o aluguel da sala."
-                    onChange={(event) => setStaffCode(event.target.value)}
-                    className="h-11"
-                  />
-                  {staffExempt ? (
-                    <p className="text-xs text-emerald-700">
-                      {chargeAmount <= 0 ? 'Isenção aplicada.' : `Taxa de funcionário: ${formatMoney(chargeAmount)}.`}
-                    </p>
+                <div className="space-y-3 rounded-xl border p-4">
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <Checkbox checked={isStaff} onCheckedChange={(checked) => setIsStaff(checked === true)} />
+                    Sou funcionário
+                  </label>
+                  {isStaff ? (
+                    <div className="space-y-2">
+                      <Label htmlFor="booking-staff">CPF ou matrícula</Label>
+                      <Input
+                        id="booking-staff"
+                        value={staffCode}
+                        placeholder="O mesmo cadastrado em Profissionais"
+                        onChange={(event) => setStaffCode(event.target.value)}
+                        className="h-11"
+                      />
+                      {normalizeStaffCode(staffCode).length >= 3 && staffMatch && !staffMatch.matched ? (
+                        <p className="text-xs text-muted-foreground">Não encontramos esse funcionário. A reserva segue com o valor normal.</p>
+                      ) : null}
+                      {staffExempt ? (
+                        <p className="text-xs text-emerald-700">
+                          {chargeAmount <= 0 ? 'Funcionário confirmado. Sem pagamento.' : `Desconto aplicado: ${formatMoney(chargeAmount)}.`}
+                        </p>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
               ) : null}

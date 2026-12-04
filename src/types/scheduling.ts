@@ -9,6 +9,11 @@ export interface Professional {
   phone: string | null;
   is_active: boolean;
   hire_date: string | null;
+  birth_date: string | null;
+  cpf: string | null;
+  /** Matrícula interna, diferente do registro do conselho. */
+  employee_code: string | null;
+  unit_id: string | null;
 }
 
 export type ProfessionalInput = Omit<Professional, 'id'>;

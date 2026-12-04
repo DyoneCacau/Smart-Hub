@@ -16,7 +16,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { useClinicSpaces } from '@/hooks/useClinicSpaces';
 import { PROFESSIONAL_COUNCILS } from '@/lib/healthSegments';
+import { formatCPF } from '@/lib/patientFormat';
 import type { Professional, ProfessionalInput } from '@/types/scheduling';
 
 const NO_COUNCIL = '__none__';
@@ -32,6 +34,10 @@ const EMPTY_FORM: ProfessionalInput = {
   phone: null,
   is_active: true,
   hire_date: null,
+  birth_date: null,
+  cpf: null,
+  employee_code: null,
+  unit_id: null,
 };
 
 interface ProfessionalFormDialogProps {
@@ -43,6 +49,7 @@ interface ProfessionalFormDialogProps {
 
 export function ProfessionalFormDialog({ open, onOpenChange, professional, onSave }: ProfessionalFormDialogProps) {
   const { segment } = useClinicSettings();
+  const { units } = useClinicSpaces();
   const isGym = segment.id === 'academia';
   const [form, setForm] = useState<ProfessionalInput>(EMPTY_FORM);
 
@@ -75,6 +82,10 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
         email: form.email?.trim() || null,
         phone: form.phone?.trim() || null,
         hire_date: form.hire_date || null,
+        birth_date: form.birth_date || null,
+        cpf: form.cpf?.replace(/\D/g, '') || null,
+        employee_code: form.employee_code?.trim() || null,
+        unit_id: form.unit_id || null,
       },
       professional?.id,
     );
@@ -91,7 +102,7 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {isGym ? <User className="h-5 w-5 text-primary" /> : <Stethoscope className="h-5 w-5 text-primary" />}
@@ -185,7 +196,59 @@ export function ProfessionalFormDialog({ open, onOpenChange, professional, onSav
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="professional-hire-date">Data de contratação</Label>
+              <Label htmlFor="professional-cpf">CPF</Label>
+              <Input
+                id="professional-cpf"
+                value={form.cpf ? formatCPF(form.cpf) : ''}
+                onChange={(e) => setForm({ ...form, cpf: formatCPF(e.target.value) })}
+                placeholder="000.000.000-00"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="professional-employee-code">Matrícula</Label>
+              <Input
+                id="professional-employee-code"
+                value={form.employee_code ?? ''}
+                onChange={(e) => setForm({ ...form, employee_code: e.target.value })}
+                placeholder="Código interno"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Unidade em que atua</Label>
+              <Select
+                value={form.unit_id ?? NO_COUNCIL}
+                onValueChange={(value) => setForm({ ...form, unit_id: value === NO_COUNCIL ? null : value })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_COUNCIL}>Não informada</SelectItem>
+                  {units.map((unit) => (
+                    <SelectItem key={unit.id} value={unit.id}>
+                      {unit.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="professional-birth-date">Data de nascimento</Label>
+              <DateInput
+                id="professional-birth-date"
+                value={form.birth_date ?? ''}
+                onChange={(value) => setForm({ ...form, birth_date: value })}
+                showCalendar
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="professional-hire-date">Admissão</Label>
               <DateInput
                 id="professional-hire-date"
                 value={form.hire_date ?? ''}

@@ -18,8 +18,6 @@ import { useClinicSpaces } from '@/hooks/useClinicSpaces';
 import { PixKeyField } from '@/components/scheduling/PixKeyField';
 import { RoomsSettingsCard } from '@/components/scheduling/RoomsSettingsCard';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
-import { remoteDb } from '@/integrations/supabase/remoteDb';
-import { maskStaffCode, normalizeStaffCode, type StaffPass, type StaffPassKind } from '@/lib/staffPass';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
 import { Button } from '@/components/ui/button';
@@ -148,12 +146,8 @@ export default function SmartHubSettings() {
   const [pixKey, setPixKey] = useState('');
   const [pixRevealed, setPixRevealed] = useState(false);
   const [staffEnabled, setStaffEnabled] = useState(false);
-  const [staffFee, setStaffFee] = useState('');
-  const [staffPasses, setStaffPasses] = useState<StaffPass[]>([]);
-  const [staffKind, setStaffKind] = useState<StaffPassKind>('cpf');
-  const [staffDraft, setStaffDraft] = useState('');
-  const [staffBusy, setStaffBusy] = useState(false);
-  const [staffTableMissing, setStaffTableMissing] = useState(false);
+  const [staffMode, setStaffMode] = useState<'free' | 'percent' | 'amount'>('free');
+  const [staffDiscount, setStaffDiscount] = useState('');
   const [bookingChecklist, setBookingChecklist] = useState<BookingReadinessItem[] | null>(
     null
   );
@@ -216,9 +210,11 @@ export default function SmartHubSettings() {
     setPixKey(hub.visual_config?.booking_pix_key || '');
     setPixRevealed(false);
     setStaffEnabled(hub.visual_config?.booking_staff_enabled === true);
-    setStaffFee(
-      hub.visual_config?.booking_staff_fee
-        ? String(hub.visual_config.booking_staff_fee).replace('.', ',')
+    const savedMode = hub.visual_config?.booking_staff_mode;
+    setStaffMode(savedMode === 'percent' || savedMode === 'amount' ? savedMode : 'free');
+    setStaffDiscount(
+      hub.visual_config?.booking_staff_discount
+        ? String(hub.visual_config.booking_staff_discount).replace('.', ',')
         : ''
     );
     const prices: Record<string, string> = {};
@@ -227,34 +223,6 @@ export default function SmartHubSettings() {
     }
     setRoomPrices(prices);
   }, [hub, segment.id]);
-
-  useEffect(() => {
-    if (!hub?.id) return;
-    let cancel = false;
-    void remoteDb
-      .from('smart_hub_staff_passes')
-      .select('id, kind, code')
-      .eq('hub_id', hub.id)
-      .order('created_at', { ascending: true })
-      .then(({ data, error }) => {
-        if (cancel) return;
-        const missing = error?.code === '42P01' || error?.code === 'PGRST205';
-        setStaffTableMissing(Boolean(error) && missing);
-        if (error || !Array.isArray(data)) {
-          if (error && !missing) toast.error('Não foi possível carregar as isenções.');
-          return;
-        }
-        setStaffTableMissing(false);
-        setStaffPasses(
-          data
-            .filter((row) => row.kind === 'cpf' || row.kind === 'matricula')
-            .map((row) => ({ id: String(row.id), kind: row.kind, code: String(row.code) }))
-        );
-      });
-    return () => {
-      cancel = true;
-    };
-  }, [hub?.id]);
 
   const bookingVisual = useMemo(() => {
     const activeRooms = spaces.rooms
@@ -286,9 +254,11 @@ export default function SmartHubSettings() {
       booking_fixed_price: bookingPick === 'room' ? parseChargeAmount(fixedPrice) || undefined : undefined,
       booking_pix_key: bookingPick === 'room' ? normalizePixKey(pixKey) || undefined : undefined,
       booking_staff_enabled: bookingPick === 'room' ? staffEnabled : undefined,
-      booking_staff_fee: bookingPick === 'room' && staffEnabled ? parseChargeAmount(staffFee) : undefined,
+      booking_staff_mode: bookingPick === 'room' && staffEnabled ? staffMode : undefined,
+      booking_staff_discount:
+        bookingPick === 'room' && staffEnabled && staffMode !== 'free' ? parseChargeAmount(staffDiscount) : undefined,
     };
-  }, [visualConfig, bookingPick, spaces.rooms, spaces.units, businessHours, chargeMode, hourPrice, fixedPrice, roomPrices, pixKey, staffEnabled, staffFee]);
+  }, [visualConfig, bookingPick, spaces.rooms, spaces.units, businessHours, chargeMode, hourPrice, fixedPrice, roomPrices, pixKey, staffEnabled, staffMode, staffDiscount]);
 
   const pixPreview = useMemo(() => {
     const priced =
@@ -665,48 +635,6 @@ export default function SmartHubSettings() {
       </ToggleGroup>
     </div>
   );
-
-  const addStaffPass = async () => {
-    if (!hub?.id || !clinicId) return;
-    const code = normalizeStaffCode(staffDraft);
-    if (code.length < 3) {
-      toast.error(staffKind === 'cpf' ? 'Informe o CPF.' : 'Informe a matrícula.');
-      return;
-    }
-    if (staffKind === 'cpf' && code.length !== 11) {
-      toast.error('O CPF precisa ter 11 dígitos.');
-      return;
-    }
-    setStaffBusy(true);
-    const { data, error } = await remoteDb
-      .from('smart_hub_staff_passes')
-      .insert({ clinic_id: clinicId, hub_id: hub.id, kind: staffKind, code })
-      .select('id, kind, code')
-      .single();
-    setStaffBusy(false);
-    if (error || !data) {
-      const missing = error?.code === '42P01' || error?.code === 'PGRST205';
-      setStaffTableMissing(missing);
-      toast.error(missing ? 'A isenção ainda não está ativa neste projeto.' : 'Não foi possível incluir.');
-      return;
-    }
-    setStaffPasses((current) => [
-      ...current.filter((item) => item.code !== code),
-      { id: String(data.id), kind: data.kind === 'matricula' ? 'matricula' : 'cpf', code: String(data.code) },
-    ]);
-    setStaffDraft('');
-  };
-
-  const removeStaffPass = async (id: string) => {
-    setStaffBusy(true);
-    const { error } = await remoteDb.from('smart_hub_staff_passes').delete().eq('id', id);
-    setStaffBusy(false);
-    if (error) {
-      toast.error('Não foi possível remover.');
-      return;
-    }
-    setStaffPasses((current) => current.filter((item) => item.id !== id));
-  };
 
   const formSection = hub && clinicId ? (
     <div className="space-y-6">
@@ -1224,76 +1152,47 @@ export default function SmartHubSettings() {
               <div className="space-y-3 rounded-lg border p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-medium">Isenção de funcionário</p>
+                    <p className="text-sm font-medium">Funcionário na reserva</p>
                     <p className="text-xs text-muted-foreground">
-                      Quem informar um CPF ou matrícula desta lista não paga o aluguel. Pode ficar uma taxa.
+                      O cadastro fica em Profissionais. Na reserva, quem marcar que é funcionário informa CPF ou matrícula.
                     </p>
                   </div>
-                  <Switch
-                    checked={staffEnabled}
-                    disabled={!canEditHub}
-                    onCheckedChange={setStaffEnabled}
-                  />
+                  <Switch checked={staffEnabled} disabled={!canEditHub} onCheckedChange={setStaffEnabled} />
                 </div>
                 {staffEnabled ? (
                   <div className="space-y-3">
-                    <div className="space-y-2">
-                      <Label htmlFor="staff-fee">Taxa no lugar do aluguel</Label>
-                      <Input
-                        id="staff-fee"
-                        inputMode="decimal"
-                        placeholder="0,00 isenta tudo"
-                        value={staffFee}
-                        onChange={(event) => setStaffFee(event.target.value)}
-                        disabled={!canEditHub}
-                      />
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      {(
+                        [
+                          ['free', 'Não paga'],
+                          ['percent', 'Desconto %'],
+                          ['amount', 'Desconto R$'],
+                        ] as const
+                      ).map(([mode, label]) => (
+                        <Button
+                          key={mode}
+                          type="button"
+                          variant={staffMode === mode ? 'default' : 'outline'}
+                          disabled={!canEditHub}
+                          onClick={() => setStaffMode(mode)}
+                        >
+                          {label}
+                        </Button>
+                      ))}
                     </div>
-                    {staffTableMissing ? (
-                      <p className="text-xs text-amber-800">
-                        Falta ativar a lista no banco. Rode supabase/ATUALIZACAO_16_ISENCAO_FUNCIONARIO.sql no projeto do Smart Hub.
-                      </p>
-                    ) : (
-                      <>
-                        <div className="grid gap-2 sm:grid-cols-[8rem_1fr_auto]">
-                          <Select value={staffKind} onValueChange={(value) => setStaffKind(value as StaffPassKind)}>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="cpf">CPF</SelectItem>
-                              <SelectItem value="matricula">Matrícula</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          <Input
-                            value={staffDraft}
-                            placeholder={staffKind === 'cpf' ? '000.000.000-00' : 'Matrícula'}
-                            onChange={(event) => setStaffDraft(event.target.value)}
-                            disabled={!canEditHub || staffBusy}
-                          />
-                          <Button type="button" variant="outline" disabled={!canEditHub || staffBusy} onClick={() => void addStaffPass()}>
-                            Incluir
-                          </Button>
-                        </div>
-                        <ul className="space-y-1">
-                          {staffPasses.map((pass) => (
-                            <li key={pass.id} className="flex items-center justify-between gap-2 text-sm">
-                              <span>
-                                {pass.kind === 'cpf' ? 'CPF' : 'Matrícula'} {maskStaffCode(pass.kind, pass.code)}
-                              </span>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                disabled={!canEditHub || staffBusy}
-                                onClick={() => void removeStaffPass(pass.id)}
-                              >
-                                Remover
-                              </Button>
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
+                    {staffMode !== 'free' ? (
+                      <div className="space-y-2">
+                        <Label htmlFor="staff-discount">{staffMode === 'percent' ? 'Porcentagem' : 'Valor do desconto'}</Label>
+                        <Input
+                          id="staff-discount"
+                          inputMode="decimal"
+                          placeholder={staffMode === 'percent' ? '50' : '20,00'}
+                          value={staffDiscount}
+                          onChange={(event) => setStaffDiscount(event.target.value)}
+                          disabled={!canEditHub}
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
