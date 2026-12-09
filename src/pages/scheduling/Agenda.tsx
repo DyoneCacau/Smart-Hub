@@ -17,6 +17,7 @@ import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { useClinicSpaces } from '@/hooks/useClinicSpaces';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { useAppointments, usePatients, useProcedures, useProfessionals } from '@/hooks/useScheduling';
+import { describeCondoRules, isCondoSegment, resolveCondoShifts, shiftLabel } from '@/lib/condoBooking';
 import { whatsappLink } from '@/lib/patientFormat';
 import { formatMoney } from '@/lib/roomRental';
 import type { AgendaEntry, AgendaView, Appointment, AppointmentInput } from '@/types/scheduling';
@@ -25,11 +26,16 @@ function whatsappUrl(
   appointment: AgendaEntry,
   preparation: string | null | undefined,
   establishmentName: string | null,
+  condo: boolean,
+  shifts: ReturnType<typeof resolveCondoShifts>,
 ): string | null {
   const date = format(new Date(`${appointment.date}T00:00:00`), "EEEE, dd/MM", { locale: ptBR });
+  const when = condo
+    ? shiftLabel(appointment.startTime, appointment.endTime, shifts)
+    : `às ${appointment.startTime}, com ${appointment.professionalName}`;
   const lines = [
-    `Olá, ${appointment.patientName}! Passando para lembrar do seu agendamento de ` +
-      `${appointment.procedure} na ${date}, às ${appointment.startTime}, com ${appointment.professionalName}.`,
+    `Olá, ${appointment.patientName}! Passando para lembrar ${condo ? 'da reserva' : 'do seu agendamento'} de ` +
+      `${appointment.procedure} na ${date}, ${when}.`,
     preparation ? `Preparo: ${preparation}` : null,
     'Podemos confirmar?',
     establishmentName,
@@ -43,7 +49,8 @@ export default function Agenda() {
   const { rooms, units } = useClinicSpaces();
   const { procedures, activeProcedures } = useProcedures();
   const { patients } = usePatients();
-  const { segment, establishmentName } = useClinicSettings();
+  const { segment, establishmentName, businessHours } = useClinicSettings();
+  const condoShifts = resolveCondoShifts(businessHours);
   const { confirmWithPassword, passwordGate } = usePasswordGate();
 
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -65,14 +72,16 @@ export default function Agenda() {
       const unit = room ? unitById.get(room.unitId) : undefined;
       return {
         ...apt,
-        professionalName: names.get(apt.professionalId) ?? 'Profissional removido',
+        professionalName: isCondoSegment(segment.id)
+          ? shiftLabel(apt.startTime, apt.endTime, condoShifts)
+          : names.get(apt.professionalId) ?? 'Profissional removido',
         roomName: apt.roomId ? room?.name ?? 'Sala removida' : undefined,
         unitId: unit?.id,
         unitName: unit?.name,
         unitColor: unit?.color,
       };
     });
-  }, [appointments, professionals, rooms, units]);
+  }, [appointments, professionals, rooms, units, segment.id, condoShifts]);
 
   const filtered = useMemo(
     () =>
@@ -175,7 +184,7 @@ export default function Agenda() {
     },
     onWhatsApp: (apt) => {
       const preparation = procedures.find((p) => p.id === apt.procedureId)?.preparation;
-      const url = whatsappUrl(apt, preparation, establishmentName);
+      const url = whatsappUrl(apt, preparation, establishmentName, isCondoSegment(segment.id), condoShifts);
       if (!url) {
         toast.error(`${segment.client?.singular ?? 'Paciente'} sem telefone válido cadastrado`);
         return;
@@ -186,17 +195,21 @@ export default function Agenda() {
 
   return (
     <AppLayout
-      title="Agenda"
-      description={`Gerencie os agendamentos ${segment.establishmentOf}`}
+      title={isCondoSegment(segment.id) ? 'Reservas' : 'Agenda'}
+      description={
+        isCondoSegment(segment.id)
+          ? `Deck com churrasqueira e piscina. ${describeCondoRules(businessHours)}`
+          : `Gerencie os agendamentos ${segment.establishmentOf}`
+      }
       actions={
         <Button onClick={() => void openForm(null, selectedDate)}>
           <Plus className="mr-2 h-4 w-4" />
-          Novo agendamento
+          {isCondoSegment(segment.id) ? 'Nova reserva' : 'Novo agendamento'}
         </Button>
       }
     >
       <div className="space-y-6">
-        {activeProfessionals.length === 0 && segment.id !== 'academia' && rooms.filter((room) => room.isActive).length === 0 && (
+        {activeProfessionals.length === 0 && segment.id !== 'academia' && !isCondoSegment(segment.id) && rooms.filter((room) => room.isActive).length === 0 && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             Nenhum profissional ativo cadastrado.{' '}
             <Link to="/profissionais" className="font-medium underline">

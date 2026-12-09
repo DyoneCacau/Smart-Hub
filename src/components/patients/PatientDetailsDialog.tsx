@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { CONDO_FEE_LABELS, isCondoSegment, residentUnitLabel } from '@/lib/condoBooking';
 import { patientAge, patientInitials } from '@/lib/patientFormat';
 import { cn } from '@/lib/utils';
 import type { AgendaEntry, Patient } from '@/types/scheduling';
@@ -45,8 +46,9 @@ export function PatientDetailsDialog({
 }: PatientDetailsDialogProps) {
   const { segment } = useClinicSettings();
   const isGym = segment.id === 'academia';
-  const visitLabel = isGym ? 'Reservas' : 'Consultas';
-  const emptyHistory = isGym ? 'Nenhuma reserva registrada' : 'Nenhuma consulta registrada';
+  const isCondo = isCondoSegment(segment.id);
+  const visitLabel = isGym || isCondo ? 'Reservas' : 'Consultas';
+  const emptyHistory = isGym || isCondo ? 'Nenhuma reserva registrada' : 'Nenhuma consulta registrada';
   if (!patient) return null;
 
   const age = patientAge(patient.birth_date);
@@ -87,9 +89,9 @@ export function PatientDetailsDialog({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-1">
           <Tabs defaultValue="info" className="mt-2 space-y-4 pb-2">
-            <TabsList className={cn('grid w-full', isGym ? 'grid-cols-2' : 'grid-cols-3')}>
+            <TabsList className={cn('grid w-full', isGym || isCondo ? 'grid-cols-2' : 'grid-cols-3')}>
               <TabsTrigger value="info">Informações</TabsTrigger>
-              {isGym ? null : <TabsTrigger value="clinical">Dados clínicos</TabsTrigger>}
+              {isGym || isCondo ? null : <TabsTrigger value="clinical">Dados clínicos</TabsTrigger>}
               <TabsTrigger value="history">Histórico ({appointments.length})</TabsTrigger>
             </TabsList>
 
@@ -103,6 +105,7 @@ export function PatientDetailsDialog({
                     <p className="flex items-center gap-3">
                       <Phone className="h-4 w-4 text-muted-foreground" />
                       {patient.phone}
+                      {patient.phone2 ? ` · ${patient.phone2}` : ''}
                     </p>
                     <p className="flex items-center gap-3 break-all">
                       <Mail className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -110,7 +113,7 @@ export function PatientDetailsDialog({
                     </p>
                     <p className="flex items-start gap-3">
                       <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                      {patient.address || 'Não informado'}
+                      {isCondo ? residentUnitLabel(patient) || 'Unidade não informada' : patient.address || 'Não informado'}
                     </p>
                   </CardContent>
                 </Card>
@@ -131,7 +134,13 @@ export function PatientDetailsDialog({
                       <User className="h-4 w-4 text-muted-foreground" />
                       Idade: {age !== null ? `${age} anos` : '-'}
                     </p>
-                    {isGym ? null : (
+                    {isCondo ? (
+                    <p className="flex items-center gap-3">
+                      <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+                      Taxa: {CONDO_FEE_LABELS[patient.condoFeeStatus || 'unknown']}
+                      {patient.condoFeeDue ? ` · vence ${format(parseISO(patient.condoFeeDue), 'dd/MM/yyyy')}` : ''}
+                    </p>
+                    ) : isGym ? null : (
                     <p className="flex items-center gap-3">
                       <ShieldCheck className="h-4 w-4 text-muted-foreground" />
                       Convênio: {patient.insurance || 'Não informado'}
@@ -167,7 +176,7 @@ export function PatientDetailsDialog({
               </div>
             </TabsContent>
 
-            {isGym ? null : (
+            {isGym || isCondo ? null : (
             <TabsContent value="clinical" className="mt-0 space-y-4">
               {patient.allergies.length > 0 && (
                 <Card className="border-destructive/50">

@@ -8,6 +8,7 @@ export interface FlagPalette {
 
 const SEGMENT_PALETTES: Record<HealthSegmentId, FlagPalette> = {
   academia: { background: '#111827', accent: '#22C55E', text: '#FFFFFF' },
+  condominio: { background: '#0C4A6E', accent: '#38BDF8', text: '#FFFFFF' },
   estetica: { background: '#4A1942', accent: '#D4A017', text: '#FFFFFF' },
   odontologia: { background: '#1D4ED8', accent: '#7DD3FC', text: '#FFFFFF' },
   clinica_medica: { background: '#0F766E', accent: '#5EEAD4', text: '#FFFFFF' },

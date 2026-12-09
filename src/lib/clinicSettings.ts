@@ -1,6 +1,15 @@
 import type { HealthSegmentId } from '@/lib/healthSegments';
 import { readLocal } from '@/lib/localStore';
 
+export interface CondoShiftConfig {
+  id: string;
+  label: string;
+  /** HH:mm */
+  start: string;
+  /** HH:mm */
+  end: string;
+}
+
 export interface BusinessHours {
   /** 0 = domingo ... 6 = sábado */
   days: number[];
@@ -11,6 +20,8 @@ export interface BusinessHours {
   /** Intervalo sem atendimento (almoço); null quando não há. */
   breakStart: string | null;
   breakEnd: string | null;
+  /** Turnos da reserva do condomínio. Cada cliente define os seus. */
+  shifts?: CondoShiftConfig[];
 }
 
 export interface ClinicSettings {

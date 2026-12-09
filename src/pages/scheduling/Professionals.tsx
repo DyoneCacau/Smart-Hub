@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { Award, Edit, Mail, Phone, Plus, Search, Stethoscope, Trash2, UserCheck, UserX } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { isCondoSegment } from '@/lib/condoBooking';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { professionalRegistration, useAppointments, useProfessionals } from '@/hooks/useScheduling';
 import { cn } from '@/lib/utils';
@@ -46,6 +48,7 @@ export default function Professionals() {
   const { appointments } = useAppointments();
   const { segment } = useClinicSettings();
   const { confirmWithPassword, passwordGate } = usePasswordGate();
+
   const proSingular = segment.professional?.singular ?? 'Profissional';
   const proPlural = segment.professional?.plural ?? 'Profissionais';
   const [search, setSearch] = useState('');
@@ -140,6 +143,8 @@ export default function Professionals() {
     setSelected(null);
     setFormOpen(true);
   };
+
+  if (isCondoSegment(segment.id)) return <Navigate to="/pacientes" replace />;
 
   return (
     <AppLayout

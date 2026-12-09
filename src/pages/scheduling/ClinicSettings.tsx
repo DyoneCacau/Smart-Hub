@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PixCharge } from '@/components/smart-hub/PixCharge';
+import { SegmentPicker } from '@/components/admin/SegmentPicker';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,8 @@ import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { useClinicSpaces } from '@/hooks/useClinicSpaces';
 import { useProcedures } from '@/hooks/useScheduling';
 import { useSmartHub } from '@/hooks/useSmartHub';
+import { DEFAULT_CONDO_SHIFTS, describeCondoRules, isCondoSegment, resolveCondoShifts, shiftsOverlap } from '@/lib/condoBooking';
+import type { CondoShiftConfig } from '@/lib/clinicSettings';
 import { timeToMinutes, WEEKDAY_SHORT_LABELS } from '@/lib/clinicSettings';
 import { getHealthSegment, type HealthSegmentId } from '@/lib/healthSegments';
 import { normalizePixKey, pixCopiaECola } from '@/lib/pixBrCode';
@@ -57,7 +60,9 @@ export default function ClinicSettings() {
   }, [searchParams]);
 
   const [name, setName] = useState(settings?.name ?? '');
-  const segmentId = (settings?.segment ?? 'multidisciplinar') as HealthSegmentId;
+  const [segmentId, setSegmentId] = useState<HealthSegmentId>(
+    (settings?.segment ?? 'multidisciplinar') as HealthSegmentId,
+  );
   const [addTemplates, setAddTemplates] = useState(procedures.length === 0);
   const [workDays, setWorkDays] = useState<number[]>(businessHours.days);
   const [openTime, setOpenTime] = useState(businessHours.start);
@@ -65,12 +70,35 @@ export default function ClinicSettings() {
   const [hasBreak, setHasBreak] = useState(businessHours.breakStart !== null);
   const [breakStart, setBreakStart] = useState(businessHours.breakStart ?? '12:00');
   const [breakEnd, setBreakEnd] = useState(businessHours.breakEnd ?? '13:00');
+  const [shifts, setShifts] = useState<CondoShiftConfig[]>(() => resolveCondoShifts(businessHours));
   const [chargeMode, setChargeMode] = useState<'hour' | 'room' | 'fixed'>('hour');
   const [hourPrice, setHourPrice] = useState('');
   const [fixedPrice, setFixedPrice] = useState('');
   const [roomPrices, setRoomPrices] = useState<Record<string, string>>({});
   const [pixKey, setPixKey] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (settings?.segment) setSegmentId(settings.segment as HealthSegmentId);
+  }, [settings?.segment]);
+
+  useEffect(() => {
+    setShifts(resolveCondoShifts(settings?.businessHours));
+  }, [settings?.businessHours]);
+
+  const chooseSegment = (id: HealthSegmentId) => {
+    setSegmentId(id);
+    if (id === 'condominio') {
+      setWorkDays([1, 2, 3, 4, 5, 6]);
+      setOpenTime('08:00');
+      setCloseTime('22:00');
+      setHasBreak(true);
+      setBreakStart('14:00');
+      setBreakEnd('16:00');
+      setShifts(DEFAULT_CONDO_SHIFTS.map((shift) => ({ ...shift })));
+      setAddTemplates(true);
+    }
+  };
 
   useEffect(() => {
     const parts = splitPersonName(profile?.name);
@@ -172,12 +200,35 @@ export default function ClinicSettings() {
 
     setSaving(true);
     try {
+      const cleanedShifts = shifts
+        .map((shift, index) => ({
+          id: shift.id.trim() || String.fromCharCode(65 + index),
+          label: shift.label.trim() || `Turno ${index + 1}`,
+          start: shift.start,
+          end: shift.end,
+        }))
+        .filter((shift) => shift.start && shift.end);
+      if (isCondoSegment(segmentId)) {
+        if (cleanedShifts.length === 0) {
+          toast.error('Cadastre pelo menos um turno.');
+          return;
+        }
+        if (cleanedShifts.some((shift) => shift.end <= shift.start)) {
+          toast.error('Em cada turno, o fim precisa ser depois do início.');
+          return;
+        }
+        if (shiftsOverlap(cleanedShifts)) {
+          toast.error('Os turnos não podem se sobrepor.');
+          return;
+        }
+      }
       const hours = {
         days: workDays,
         start: openTime,
         end: closeTime,
         breakStart: hasBreak ? breakStart : null,
         breakEnd: hasBreak ? breakEnd : null,
+        ...(isCondoSegment(segmentId) ? { shifts: cleanedShifts } : {}),
       };
       await saveSettings({
         name: name.trim(),
@@ -358,9 +409,41 @@ export default function ClinicSettings() {
                 id="establishment-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={segment.id === 'academia' ? 'Ex.: Academia Centro' : 'Ex.: Clínica Vida, Laboratório Central'}
+                placeholder={
+                  segment.id === 'academia'
+                    ? 'Ex.: Academia Centro'
+                    : segment.id === 'condominio'
+                      ? 'Ex.: Residencial das Palmeiras'
+                      : 'Ex.: Clínica Vida, Laboratório Central'
+                }
               />
             </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Ambiente</CardTitle>
+            <CardDescription>
+              Define os nomes do menu e o jeito de agendar. No condomínio, a agenda vira reserva do deck.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <SegmentPicker value={segmentId} onChange={chooseSegment} />
+            {isCondoSegment(segmentId) ? (
+              <div className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+                Deck com churrasqueira e piscina. {describeCondoRules({
+                  days: workDays,
+                  start: openTime,
+                  end: closeTime,
+                  breakStart: hasBreak ? breakStart : null,
+                  breakEnd: hasBreak ? breakEnd : null,
+                  shifts,
+                })}{' '}
+                O menu troca Profissionais e Alunos por Moradores. Ajuste os dias acima e os turnos abaixo; cada
+                condomínio pode ter horários diferentes.
+              </div>
+            ) : null}
           </CardContent>
         </Card>
 
@@ -420,6 +503,89 @@ export default function ClinicSettings() {
             )}
           </CardContent>
         </Card>
+
+        {isCondoSegment(segmentId) ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Turnos da reserva</CardTitle>
+              <CardDescription>
+                Cada cliente define quantos turnos quiser e o horário de cada um. O padrão é A, 8h–14h, e B, 16h–22h.
+                Os dias continuam no horário de atendimento acima. A reserva segue limitada a 30 dias.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {shifts.map((shift, index) => (
+                <div key={shift.id} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[1fr_8rem_8rem_auto] sm:items-end">
+                  <div className="space-y-2">
+                    <Label htmlFor={`shift-label-${shift.id}`}>Nome</Label>
+                    <Input
+                      id={`shift-label-${shift.id}`}
+                      value={shift.label}
+                      onChange={(event) =>
+                        setShifts((current) =>
+                          current.map((item) => (item.id === shift.id ? { ...item, label: event.target.value } : item)),
+                        )
+                      }
+                      placeholder={`Turno ${index + 1}`}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor={`shift-start-${shift.id}`}>Início</Label>
+                    <Input
+                      id={`shift-start-${shift.id}`}
+                      type="time"
+                      value={shift.start}
+                      onChange={(event) =>
+                        setShifts((current) =>
+                          current.map((item) => (item.id === shift.id ? { ...item, start: event.target.value } : item)),
+                        )
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor={`shift-end-${shift.id}`}>Fim</Label>
+                    <Input
+                      id={`shift-end-${shift.id}`}
+                      type="time"
+                      value={shift.end}
+                      onChange={(event) =>
+                        setShifts((current) =>
+                          current.map((item) => (item.id === shift.id ? { ...item, end: event.target.value } : item)),
+                        )
+                      }
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={shifts.length <= 1}
+                    onClick={() => setShifts((current) => current.filter((item) => item.id !== shift.id))}
+                  >
+                    Remover
+                  </Button>
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={shifts.length >= 6}
+                onClick={() =>
+                  setShifts((current) => [
+                    ...current,
+                    {
+                      id: `t${Date.now()}`,
+                      label: `Turno ${current.length + 1}`,
+                      start: '08:00',
+                      end: '12:00',
+                    },
+                  ])
+                }
+              >
+                Adicionar turno
+              </Button>
+            </CardContent>
+          </Card>
+        ) : null}
 
         {segmentId === 'academia' && settingsTab === 'geral' ? <RoomsSettingsCard /> : null}
         </>
@@ -553,8 +719,12 @@ export default function ClinicSettings() {
                 <p className="font-medium">{segment.service.plural}</p>
               </div>
               <div>
-                <p className="text-muted-foreground">Conselho padrão dos profissionais</p>
-                <p className="font-medium">{segment.defaultCouncil ?? 'Escolhido em cada cadastro'}</p>
+                <p className="text-muted-foreground">
+                  {isCondoSegment(segmentId) ? 'Quem reserva' : 'Conselho padrão dos profissionais'}
+                </p>
+                <p className="font-medium">
+                  {isCondoSegment(segmentId) ? 'Moradores do condomínio' : segment.defaultCouncil ?? 'Escolhido em cada cadastro'}
+                </p>
               </div>
             </div>
 

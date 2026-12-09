@@ -22,15 +22,28 @@ export type ProfessionalInput = Omit<Professional, 'id'>;
 
 export type PatientStatus = 'active' | 'inactive';
 
+/** Situação da taxa, guardada para uso futuro (cobrança ainda não automatizada). */
+export type CondoFeeStatus = 'unknown' | 'paid' | 'open' | 'exempt';
+
 export interface Patient {
   id: string;
   name: string;
   cpf: string | null;
   phone: string;
+  /** Segundo telefone do morador. */
+  phone2?: string | null;
   email: string | null;
   /** yyyy-MM-dd */
   birth_date: string | null;
   address: string | null;
+  /** Bloco ou torre. */
+  block?: string | null;
+  apartment?: string | null;
+  floor?: string | null;
+  condoFeeStatus?: CondoFeeStatus | null;
+  /** yyyy-MM-dd */
+  condoFeeDue?: string | null;
+  condoFeeAmount?: number | null;
   /** Convênio ou "Particular". */
   insurance?: string | null;
   clinical_notes: string | null;

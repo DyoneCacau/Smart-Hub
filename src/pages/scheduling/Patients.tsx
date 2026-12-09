@@ -23,6 +23,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { CONDO_FEE_LABELS, isCondoSegment, residentUnitLabel } from '@/lib/condoBooking';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { useAppointments, usePatients, useProfessionals } from '@/hooks/useScheduling';
 import { patientAge, patientInitials, whatsappLink } from '@/lib/patientFormat';
@@ -44,6 +45,7 @@ export default function Patients() {
   const clientSingular = segment.client?.singular ?? 'Paciente';
   const clientPlural = segment.client?.plural ?? 'Pacientes';
   const isGym = segment.id === 'academia';
+  const isCondo = isCondoSegment(segment.id);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -66,7 +68,13 @@ export default function Patients() {
     return patients.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
       if (!term) return true;
-      if (`${p.name} ${p.email ?? ''} ${p.insurance ?? ''}`.toLowerCase().includes(term)) return true;
+      if (
+        `${p.name} ${p.email ?? ''} ${p.insurance ?? ''} ${p.block ?? ''} ${p.apartment ?? ''} ${p.floor ?? ''}`
+          .toLowerCase()
+          .includes(term)
+      )
+        return true;
+      if (digits.length > 0 && (p.phone2 ?? '').replace(/\D/g, '').includes(digits)) return true;
       return (
         digits.length > 0 &&
         (p.phone.replace(/\D/g, '').includes(digits) || (p.cpf ?? '').replace(/\D/g, '').includes(digits))
@@ -193,9 +201,11 @@ export default function Patients() {
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   placeholder={
-                    isGym
-                      ? 'Buscar por nome, CPF, telefone ou e-mail...'
-                      : 'Buscar por nome, CPF, telefone, e-mail ou convênio...'
+                    isCondo
+                      ? 'Buscar por nome, bloco, apartamento, CPF ou telefone...'
+                      : isGym
+                        ? 'Buscar por nome, CPF, telefone ou e-mail...'
+                        : 'Buscar por nome, CPF, telefone, e-mail ou convênio...'
                   }
                   className="pl-10"
                   value={search}
@@ -248,7 +258,11 @@ export default function Patients() {
                         <div className="min-w-0">
                           <h3 className="truncate font-semibold">{patient.name}</h3>
                           <p className="text-sm text-muted-foreground">
-                            {age !== null ? `${age} anos` : 'Idade não informada'}
+                            {isCondo
+                              ? residentUnitLabel(patient) || 'Unidade não informada'
+                              : age !== null
+                                ? `${age} anos`
+                                : 'Idade não informada'}
                           </p>
                         </div>
                         <Badge variant={patient.status === 'active' ? 'default' : 'secondary'}>
@@ -266,7 +280,13 @@ export default function Patients() {
                             {patient.email}
                           </p>
                         )}
-                        {!isGym && patient.insurance && (
+                        {isCondo && patient.condoFeeStatus && patient.condoFeeStatus !== 'unknown' ? (
+                          <p className="flex items-center gap-2">
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            Taxa: {CONDO_FEE_LABELS[patient.condoFeeStatus]}
+                          </p>
+                        ) : null}
+                        {!isGym && !isCondo && patient.insurance && (
                           <p className="flex items-center gap-2">
                             <ShieldCheck className="h-3.5 w-3.5" />
                             {patient.insurance}
@@ -276,7 +296,7 @@ export default function Patients() {
                           <Calendar className="h-3.5 w-3.5" />
                           Última visita: {lastVisit ? format(parseISO(lastVisit), 'dd/MM/yyyy') : '-'}
                         </p>
-                        {!isGym && patient.allergies.length > 0 && (
+                        {!isGym && !isCondo && patient.allergies.length > 0 && (
                           <p className="flex items-center gap-2 text-destructive">
                             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                             <span className="truncate">Alergias: {patient.allergies.join(', ')}</span>

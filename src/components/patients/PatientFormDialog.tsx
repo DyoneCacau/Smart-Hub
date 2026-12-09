@@ -17,16 +17,24 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { CONDO_FEE_LABELS, isCondoSegment } from '@/lib/condoBooking';
 import { formatCPF, formatPhone, isValidCPF } from '@/lib/patientFormat';
-import type { Patient, PatientInput, PatientStatus } from '@/types/scheduling';
+import type { CondoFeeStatus, Patient, PatientInput, PatientStatus } from '@/types/scheduling';
 
 const EMPTY_FORM: PatientInput = {
   name: '',
   cpf: null,
   phone: '',
+  phone2: null,
   email: null,
   birth_date: null,
   address: null,
+  block: null,
+  apartment: null,
+  floor: null,
+  condoFeeStatus: 'unknown',
+  condoFeeDue: null,
+  condoFeeAmount: null,
   insurance: null,
   clinical_notes: null,
   allergies: [],
@@ -44,6 +52,7 @@ interface PatientFormDialogProps {
 export function PatientFormDialog({ open, onOpenChange, patient, existingPatients, onSave }: PatientFormDialogProps) {
   const { segment } = useClinicSettings();
   const isGym = segment.id === 'academia';
+  const isCondo = isCondoSegment(segment.id);
   const person = (segment.client?.singular ?? 'Paciente').toLowerCase();
   const [form, setForm] = useState<PatientInput>(EMPTY_FORM);
   const [newAllergy, setNewAllergy] = useState('');
@@ -89,6 +98,19 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
       toast.error('Informe um telefone com DDD');
       return;
     }
+    const phone2 = form.phone2?.trim() || '';
+    if (phone2 && phone2.replace(/\D/g, '').length < 10) {
+      toast.error('O segundo telefone precisa ter DDD');
+      return;
+    }
+    if (isCondo && !form.block?.trim()) {
+      toast.error('Informe o bloco');
+      return;
+    }
+    if (isCondo && !form.apartment?.trim()) {
+      toast.error('Informe o apartamento');
+      return;
+    }
     if (cpf && !isValidCPF(cpf)) {
       toast.error('CPF inválido. Verifique o número informado.');
       return;
@@ -98,20 +120,36 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
       return;
     }
 
-    onSave(
-      {
-        ...form,
-        name: form.name.trim(),
-        cpf,
-        phone: form.phone.trim(),
-        email: form.email?.trim() || null,
-        birth_date: form.birth_date || null,
-        address: form.address?.trim() || null,
-        insurance: form.insurance?.trim() || null,
-        clinical_notes: form.clinical_notes?.trim() || null,
-      },
-      patient?.id,
-    );
+    const payload: PatientInput = {
+      ...form,
+      name: form.name.trim(),
+      cpf,
+      phone: form.phone.trim(),
+      email: form.email?.trim() || null,
+      birth_date: form.birth_date || null,
+      address: form.address?.trim() || null,
+      insurance: form.insurance?.trim() || null,
+      clinical_notes: form.clinical_notes?.trim() || null,
+    };
+    if (isCondo) {
+      payload.phone2 = phone2 || null;
+      payload.block = form.block?.trim() || null;
+      payload.apartment = form.apartment?.trim() || null;
+      payload.floor = form.floor?.trim() || null;
+      payload.condoFeeStatus = form.condoFeeStatus || 'unknown';
+      payload.condoFeeDue = form.condoFeeDue || null;
+      payload.condoFeeAmount = form.condoFeeAmount ?? null;
+    } else {
+      delete payload.phone2;
+      delete payload.block;
+      delete payload.apartment;
+      delete payload.floor;
+      delete payload.condoFeeStatus;
+      delete payload.condoFeeDue;
+      delete payload.condoFeeAmount;
+    }
+
+    onSave(payload, patient?.id);
     onOpenChange(false);
   };
 
@@ -141,7 +179,7 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="patient-phone">Telefone / WhatsApp *</Label>
+              <Label htmlFor="patient-phone">{isCondo ? 'Telefone 1 / WhatsApp *' : 'Telefone / WhatsApp *'}</Label>
               <Input
                 id="patient-phone"
                 value={form.phone}
@@ -151,8 +189,21 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
               />
             </div>
 
+            {isCondo ? (
+              <div className="space-y-2">
+                <Label htmlFor="patient-phone-2">Telefone 2</Label>
+                <Input
+                  id="patient-phone-2"
+                  value={form.phone2 ?? ''}
+                  onChange={(e) => setForm({ ...form, phone2: formatPhone(e.target.value) })}
+                  placeholder="(11) 98888-8888"
+                  inputMode="tel"
+                />
+              </div>
+            ) : null}
+
             <div className="space-y-2">
-              <Label htmlFor="patient-cpf">CPF</Label>
+              <Label htmlFor="patient-cpf">{isCondo ? 'CPF (opcional)' : 'CPF'}</Label>
               <Input
                 id="patient-cpf"
                 value={form.cpf ?? ''}
@@ -183,6 +234,38 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
               />
             </div>
 
+            {isCondo ? (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="patient-block">Bloco *</Label>
+                  <Input
+                    id="patient-block"
+                    value={form.block ?? ''}
+                    onChange={(e) => setForm({ ...form, block: e.target.value })}
+                    placeholder="Ex.: A, Torre 2"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="patient-apartment">Apartamento *</Label>
+                  <Input
+                    id="patient-apartment"
+                    value={form.apartment ?? ''}
+                    onChange={(e) => setForm({ ...form, apartment: e.target.value })}
+                    placeholder="Ex.: 101"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="patient-floor">Andar</Label>
+                  <Input
+                    id="patient-floor"
+                    value={form.floor ?? ''}
+                    onChange={(e) => setForm({ ...form, floor: e.target.value })}
+                    placeholder="Se precisar, ex.: 3"
+                  />
+                </div>
+              </>
+            ) : null}
+
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="patient-address">Endereço</Label>
               <Input
@@ -193,7 +276,7 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
               />
             </div>
 
-            {isGym ? null : (
+            {isGym || isCondo ? null : (
             <div className="space-y-2">
               <Label htmlFor="patient-insurance">Convênio</Label>
               <Input
@@ -225,7 +308,7 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
             </div>
           </div>
 
-          {isGym ? null : (
+          {isGym || isCondo ? null : (
           <div className="space-y-2">
             <Label htmlFor="patient-allergy">Alergias</Label>
             <div className="flex gap-2">
@@ -260,14 +343,77 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
           </div>
           )}
 
-          {isGym ? (
+          {isCondo ? (
+            <div className="space-y-4 rounded-lg border border-dashed p-4">
+              <div>
+                <p className="text-sm font-medium">Taxa de condomínio</p>
+                <p className="text-xs text-muted-foreground">
+                  Registro para uso futuro. A cobrança ainda não é feita por aqui.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <Label>Situação</Label>
+                  <Select
+                    value={form.condoFeeStatus || 'unknown'}
+                    onValueChange={(value) => setForm({ ...form, condoFeeStatus: value as CondoFeeStatus })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(Object.keys(CONDO_FEE_LABELS) as CondoFeeStatus[]).map((status) => (
+                        <SelectItem key={status} value={status}>
+                          {CONDO_FEE_LABELS[status]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="patient-fee-due">Vencimento</Label>
+                  <DateInput
+                    id="patient-fee-due"
+                    value={form.condoFeeDue ?? ''}
+                    onChange={(value) => setForm({ ...form, condoFeeDue: value })}
+                    showCalendar
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="patient-fee-amount">Valor (R$)</Label>
+                  <Input
+                    id="patient-fee-amount"
+                    inputMode="decimal"
+                    value={form.condoFeeAmount ?? ''}
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      if (!raw) {
+                        setForm({ ...form, condoFeeAmount: null });
+                        return;
+                      }
+                      const normalized = raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
+                      const amount = Number(normalized);
+                      setForm({ ...form, condoFeeAmount: Number.isFinite(amount) ? amount : form.condoFeeAmount });
+                    }}
+                    placeholder="0,00"
+                  />
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {isGym || isCondo ? (
           <div className="space-y-2">
             <Label htmlFor="patient-notes">Observações</Label>
             <Textarea
               id="patient-notes"
               value={form.clinical_notes ?? ''}
               onChange={(e) => setForm({ ...form, clinical_notes: e.target.value })}
-              placeholder="Anotações sobre o aluno, objetivo ou restrição de treino."
+              placeholder={
+                isCondo
+                  ? 'Anotações sobre o morador ou sobre o uso do deck.'
+                  : 'Anotações sobre o aluno, objetivo ou restrição de treino.'
+              }
               rows={4}
             />
           </div>

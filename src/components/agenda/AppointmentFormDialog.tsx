@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, startOfDay } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { CalendarIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -19,6 +19,22 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import {
+  CONDO_SPACE_HOLDER_NAME,
+  CONDO_SPACE_NAME,
+  condoDateBounds,
+  describeCondoRules,
+  isCondoDateOpen,
+  isCondoSegment,
+  isShiftStillOpen,
+  resolveCondoDays,
+  resolveCondoShifts,
+  residentUnitLabel,
+  shiftById,
+  shiftFromTimes,
+  shiftHint,
+  shiftTaken,
+} from '@/lib/condoBooking';
 import { useClinicSpaces } from '@/hooks/useClinicSpaces';
 import { useProfessionals } from '@/hooks/useScheduling';
 import {
@@ -93,10 +109,15 @@ export function AppointmentFormDialog({
   const [status, setStatus] = useState<AppointmentStatus>('pending');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('pending');
   const [notes, setNotes] = useState('');
+  const [shiftId, setShiftId] = useState('A');
   const [calendarOpen, setCalendarOpen] = useState(false);
 
   const isEditing = !!appointment;
   const prevOpenRef = useRef(false);
+  const { segment, businessHours } = useClinicSettings();
+  const condoBooking = isCondoSegment(segment.id);
+  const condoShifts = resolveCondoShifts(businessHours);
+  const condoDays = resolveCondoDays(businessHours);
 
   useEffect(() => {
     const justOpened = open && !prevOpenRef.current;
@@ -120,6 +141,7 @@ export function AppointmentFormDialog({
       setStatus(appointment.status);
       setPaymentStatus(appointment.paymentStatus);
       setNotes(appointment.notes ?? '');
+      setShiftId(shiftFromTimes(appointment.startTime, appointment.endTime, condoShifts)?.id ?? condoShifts[0]?.id ?? 'A');
     } else {
       const start = initialStartTime || '09:00';
       setDate(initialDate ? new Date(initialDate) : new Date());
@@ -137,10 +159,16 @@ export function AppointmentFormDialog({
       setStatus('pending');
       setPaymentStatus('pending');
       setNotes('');
+      setShiftId(shiftFromTimes(initialStartTime || '', '', condoShifts)?.id ?? condoShifts[0]?.id ?? 'A');
     }
-  }, [open, appointment, procedures, professionals, initialDate, initialStartTime]);
+  }, [open, appointment, procedures, professionals, initialDate, initialStartTime, condoShifts]);
 
-  const { segment, businessHours } = useClinicSettings();
+  useEffect(() => {
+    if (!open || !condoBooking || appointment || procedureValue) return;
+    const deck = procedures.find((item) => item.name === CONDO_SPACE_NAME);
+    if (deck) setProcedureValue(deck.id);
+  }, [open, condoBooking, appointment, procedureValue, procedures]);
+
   const { units, rooms } = useClinicSpaces();
   const { createProfessional } = useProfessionals();
   const { service, client } = segment;
@@ -186,7 +214,7 @@ export function AppointmentFormDialog({
     }
   };
 
-  const roomBooking = segment.id === 'academia' || activeRooms.length > 0;
+  const roomBooking = !condoBooking && (segment.id === 'academia' || activeRooms.length > 0);
   const hourOptions = commercialHourStarts(businessHours.start, businessHours.end);
   const selectedRanges = groupConsecutiveHours(selectedHours.filter((hour) => hourOptions.includes(hour)));
 
@@ -201,6 +229,66 @@ export function AppointmentFormDialog({
   const handleSave = () => {
     const procedureName =
       procedureValue === CUSTOM_PROCEDURE ? customProcedure.trim() : selectedProcedure?.name ?? '';
+
+    if (condoBooking) {
+      const shift = shiftById(shiftId, condoShifts);
+      const dateKey = format(date, 'yyyy-MM-dd');
+      if (!patientId || !patientName.trim()) {
+        toast.error('Selecione o morador cadastrado');
+        return;
+      }
+      if (!isCondoDateOpen(date, new Date(), condoDays)) {
+        toast.error('Essa data está fora dos dias e do prazo de 30 dias configurados para o condomínio');
+        return;
+      }
+      if (!shift || !isShiftStillOpen(shift, date)) {
+        toast.error('Esse turno já encerrou');
+        return;
+      }
+      if (shiftTaken(existingAppointments, dateKey, shift.start, shift.end, appointment?.id)) {
+        toast.error(`${shift.label} já está reservado neste dia`);
+        return;
+      }
+      const holder = professionals.find((item) => item.name.trim().toLowerCase() === CONDO_SPACE_HOLDER_NAME.toLowerCase());
+      const resolvedProfessionalId =
+        holder?.id ??
+        createProfessional({
+          name: CONDO_SPACE_HOLDER_NAME,
+          specialty: 'Área comum',
+          council: null,
+          registration: null,
+          email: null,
+          phone: null,
+          is_active: true,
+          hire_date: null,
+          birth_date: null,
+          cpf: null,
+          employee_code: null,
+          unit_id: null,
+          staff_role: 'employee',
+        }).id;
+      const spaceName = procedureName || CONDO_SPACE_NAME;
+      onSave(
+        {
+          date: dateKey,
+          startTime: shift.start,
+          endTime: shift.end,
+          patientName: patientName.trim(),
+          patientPhone: patientPhone.trim() || undefined,
+          patientId,
+          professionalId: resolvedProfessionalId,
+          procedure: spaceName,
+          procedureId: selectedProcedure?.id ?? null,
+          procedurePrice: selectedProcedure?.default_price ?? appointment?.procedurePrice ?? null,
+          status,
+          paymentStatus,
+          notes: notes.trim() || undefined,
+        },
+        appointment?.id,
+      );
+      onOpenChange(false);
+      return;
+    }
 
     if (!patientName.trim() || !procedureName || (roomBooking ? !professionalName.trim() : !professionalId)) {
       toast.error(
@@ -307,24 +395,42 @@ export function AppointmentFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{isEditing ? 'Editar agendamento' : 'Novo agendamento'}</DialogTitle>
+          <DialogTitle>
+            {condoBooking
+              ? isEditing
+                ? 'Editar reserva'
+                : 'Nova reserva do deck'
+              : isEditing
+                ? 'Editar agendamento'
+                : 'Novo agendamento'}
+          </DialogTitle>
           <DialogDescription>
-            {isEditing ? 'Atualize as informações do agendamento' : 'Preencha os dados para criar um novo agendamento'}
+            {condoBooking
+              ? describeCondoRules(businessHours)
+              : isEditing
+                ? 'Atualize as informações do agendamento'
+                : 'Preencha os dados para criar um novo agendamento'}
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4 py-4">
           <div className="grid gap-2">
             <Label>{client.singular} cadastrado</Label>
-            <Select value={patientId || UNREGISTERED_PATIENT} onValueChange={handlePatientChange}>
+            <Select
+              value={condoBooking ? patientId || undefined : patientId || UNREGISTERED_PATIENT}
+              onValueChange={handlePatientChange}
+            >
               <SelectTrigger>
-                <SelectValue />
+                <SelectValue placeholder={condoBooking ? 'Selecione o morador' : undefined} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={UNREGISTERED_PATIENT}>Não cadastrado — digitar nome abaixo</SelectItem>
+                {condoBooking ? null : (
+                  <SelectItem value={UNREGISTERED_PATIENT}>Não cadastrado — digitar nome abaixo</SelectItem>
+                )}
                 {patientOptions.map((patient) => (
                   <SelectItem key={patient.id} value={patient.id}>
-                    {patient.name} · {patient.phone}
+                    {patient.name}
+                    {residentUnitLabel(patient) ? ` · ${residentUnitLabel(patient)}` : ` · ${patient.phone}`}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -336,6 +442,7 @@ export function AppointmentFormDialog({
             )}
           </div>
 
+          {condoBooking ? null : (
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
               <Label htmlFor="patient-name">Nome do {client.singular.toLowerCase()} *</Label>
@@ -356,6 +463,7 @@ export function AppointmentFormDialog({
               />
             </div>
           </div>
+          )}
 
           <div className="grid gap-2">
             <Label>Data *</Label>
@@ -371,11 +479,26 @@ export function AppointmentFormDialog({
                   mode="single"
                   selected={date}
                   onSelect={(d) => {
-                    if (d) {
-                      setDate(d);
-                      setCalendarOpen(false);
-                    }
+                    if (!d) return;
+                    if (condoBooking && !isCondoDateOpen(d, new Date(), condoDays)) return;
+                    setDate(d);
+                    setCalendarOpen(false);
                   }}
+                  disabled={
+                    condoBooking
+                      ? [
+                          { before: startOfDay(condoDateBounds().min) },
+                          { after: condoDateBounds().max },
+                          ...([0, 1, 2, 3, 4, 5, 6].filter((day) => !condoDays.includes(day)).length
+                            ? [
+                                {
+                                  dayOfWeek: [0, 1, 2, 3, 4, 5, 6].filter((day) => !condoDays.includes(day)),
+                                },
+                              ]
+                            : []),
+                        ]
+                      : undefined
+                  }
                   locale={ptBR}
                   initialFocus
                   className="pointer-events-auto p-3"
@@ -384,7 +507,38 @@ export function AppointmentFormDialog({
             </Popover>
           </div>
 
-          {!roomBooking && (
+          {condoBooking ? (
+            <div className="grid gap-2">
+              <Label>Turno *</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {condoShifts.map((shift) => {
+                  const dateKey = format(date, 'yyyy-MM-dd');
+                  const taken = shiftTaken(existingAppointments, dateKey, shift.start, shift.end, appointment?.id);
+                  const closed = !isShiftStillOpen(shift, date);
+                  const disabled = taken || closed;
+                  return (
+                    <Button
+                      key={shift.id}
+                      type="button"
+                      variant={shiftId === shift.id ? 'default' : 'outline'}
+                      disabled={disabled}
+                      onClick={() => setShiftId(shift.id)}
+                    >
+                      <span className="flex flex-col items-start">
+                        <span>{shift.label}</span>
+                        <span className="text-xs font-normal opacity-80">
+                          {shiftHint(shift)}
+                          {taken ? ' · ocupado' : closed ? ' · encerrado' : ''}
+                        </span>
+                      </span>
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {!roomBooking && !condoBooking && (
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
               <Label>Horário início *</Label>
@@ -492,6 +646,7 @@ export function AppointmentFormDialog({
             </div>
           )}
 
+          {condoBooking ? null : (
           <div className="grid gap-2">
             <Label>{roomBooking ? 'Profissional que vai atender *' : 'Profissional *'}</Label>
             {roomBooking ? (
@@ -537,9 +692,10 @@ export function AppointmentFormDialog({
             </Select>
             )}
           </div>
+          )}
 
           <div className="grid gap-2">
-            <Label>{service.singular} *</Label>
+            <Label>{condoBooking ? 'Espaço' : `${service.singular} *`}</Label>
             <Select value={procedureValue} onValueChange={handleProcedureChange}>
               <SelectTrigger>
                 <SelectValue placeholder={`Selecione o ${service.singular.toLowerCase()}`} />
@@ -606,7 +762,9 @@ export function AppointmentFormDialog({
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                Pendente até a academia dar baixa, deixar fiado ou cobrar no mês.
+                {condoBooking
+                  ? 'A taxa do condomínio fica no cadastro do morador, para uso futuro.'
+                  : 'Pendente até a academia dar baixa, deixar fiado ou cobrar no mês.'}
               </p>
             </div>
           </div>
@@ -627,7 +785,9 @@ export function AppointmentFormDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button onClick={handleSave}>{isEditing ? 'Salvar alterações' : 'Criar agendamento'}</Button>
+          <Button onClick={handleSave}>
+            {isEditing ? 'Salvar alterações' : condoBooking ? 'Reservar turno' : 'Criar agendamento'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

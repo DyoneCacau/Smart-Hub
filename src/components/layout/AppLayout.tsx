@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import {
+  Building2,
   CalendarDays,
   ClipboardList,
   KanbanSquare,
@@ -17,6 +18,7 @@ import { useAccessStatus } from '@/hooks/useAccessStatus';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { isCondoSegment } from '@/lib/condoBooking';
 import { isSupabaseConfigured } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
 
@@ -49,11 +51,14 @@ function Sidebar() {
   const { isSuperAdmin } = useAccessStatus();
   const { can } = usePermissions();
 
+  const condo = isCondoSegment(segment.id);
   const mainNav = [
     ...(isSuperAdmin ? [{ label: 'Superadmin', path: '/admin', icon: ShieldCheck, feature: '' }] : []),
-    { label: 'Agenda', path: '/agenda', icon: CalendarDays, feature: 'agenda' },
-    { label: segment.client?.plural ?? 'Pacientes', path: '/pacientes', icon: Users, feature: 'pacientes' },
-    { label: segment.professional?.plural ?? 'Profissionais', path: '/profissionais', icon: Stethoscope, feature: 'profissionais' },
+    { label: condo ? 'Reservas' : 'Agenda', path: '/agenda', icon: CalendarDays, feature: 'agenda' },
+    { label: segment.client?.plural ?? 'Pacientes', path: '/pacientes', icon: condo ? Building2 : Users, feature: 'pacientes' },
+    ...(condo
+      ? []
+      : [{ label: segment.professional?.plural ?? 'Profissionais', path: '/profissionais', icon: Stethoscope, feature: 'profissionais' }]),
     { label: segment.service.plural, path: '/procedimentos', icon: ClipboardList, feature: 'procedimentos' },
     { label: 'Kanban de leads', path: '/kanban', icon: KanbanSquare, feature: 'crm' },
     { label: 'Smart Hub', path: '/smart-hub', icon: Sparkles, feature: 'smart_hub' },

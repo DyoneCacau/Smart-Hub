@@ -2,6 +2,7 @@ import {
   Activity,
   Apple,
   Brain,
+  Building2,
   Dumbbell,
   Ear,
   FlaskConical,
@@ -46,7 +47,8 @@ export type HealthSegmentId =
   | 'nutricao'
   | 'fonoaudiologia'
   | 'estetica'
-  | 'academia';
+  | 'academia'
+  | 'condominio';
 
 export interface HealthSegment {
   id: HealthSegmentId;
@@ -419,6 +421,28 @@ export const HEALTH_SEGMENTS: HealthSegment[] = [
         name: 'Avaliação online',
         category: 'Online',
         duration_minutes: 45,
+      },
+    ],
+  },
+  {
+    id: 'condominio',
+    label: 'Condomínio',
+    description: 'Reserva do deck com churrasqueira e piscina, em dois turnos',
+    icon: Building2,
+    establishmentOf: 'do condomínio',
+    service: { singular: 'Espaço', plural: 'Espaços' },
+    client: { singular: 'Morador', plural: 'Moradores' },
+    professional: { singular: 'Morador', plural: 'Moradores' },
+    defaultCouncil: null,
+    specialties: ['Administração', 'Portaria', 'Zeladoria'],
+    categories: ['Área comum'],
+    templates: [
+      {
+        name: 'Deck (churrasqueira e piscina)',
+        category: 'Área comum',
+        duration_minutes: 360,
+        preparation:
+          'Os turnos, os horários e os dias são os configurados para este condomínio. A reserva abre até 30 dias à frente e o espaço fica exclusivo do turno.',
       },
     ],
   },

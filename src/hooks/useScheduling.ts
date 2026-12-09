@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { format } from 'date-fns';
 import { isSupabaseConfigured } from '@/integrations/supabase/client';
 import type { ServiceTemplate } from '@/lib/healthSegments';
+import { packPatient, presentPatient } from '@/lib/condoBooking';
 import { SCHEDULING_STORAGE_KEYS } from '@/lib/schedulingStorage';
 import { useLocalCollection } from './useLocalCollection';
 import { useRemoteCollection, type RemoteCollectionSpec } from './useRemoteCollection';
@@ -169,21 +170,40 @@ export function usePatients() {
   const { items, create, update, remove } = useClinicCollection<Patient>(SCHEDULING_STORAGE_KEYS.patients, PATIENTS_SPEC);
 
   const patients = useMemo(
-    () => [...items].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+    () => [...items].map(presentPatient).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
     [items],
   );
   const activePatients = useMemo(() => patients.filter((p) => p.status === 'active'), [patients]);
 
   const createPatient = useCallback(
-    (input: PatientInput) => create({ ...input, created_at: format(new Date(), 'yyyy-MM-dd') }),
+    (input: PatientInput) => create({ ...packPatient(input), created_at: format(new Date(), 'yyyy-MM-dd') }),
     [create],
+  );
+
+  const updatePatient = useCallback(
+    (id: string, changes: Partial<PatientInput>) => {
+      const packed = packPatient({ ...(changes as PatientInput) });
+      const next: Partial<PatientInput> = { ...changes };
+      if (
+        changes.phone2 !== undefined ||
+        changes.block !== undefined ||
+        changes.apartment !== undefined ||
+        changes.floor !== undefined ||
+        changes.condoFeeStatus !== undefined ||
+        changes.clinical_notes !== undefined
+      ) {
+        next.clinical_notes = packed.clinical_notes;
+      }
+      update(id, next);
+    },
+    [update],
   );
 
   return {
     patients,
     activePatients,
     createPatient,
-    updatePatient: update,
+    updatePatient,
     removePatient: remove,
   };
 }
