@@ -20,7 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
-import { CONDO_FEE_LABELS, isCondoSegment, residentUnitLabel } from '@/lib/condoBooking';
+import { CONDO_FEE_LABELS, CONDO_OCCUPANCY_LABELS, isCondoSegment, residentUnitLabel } from '@/lib/condoBooking';
 import { patientAge, patientInitials } from '@/lib/patientFormat';
 import { cn } from '@/lib/utils';
 import type { AgendaEntry, Patient } from '@/types/scheduling';
@@ -135,11 +135,20 @@ export function PatientDetailsDialog({
                       Idade: {age !== null ? `${age} anos` : '-'}
                     </p>
                     {isCondo ? (
+                    <>
+                    <p className="flex items-center gap-3">
+                      <User className="h-4 w-4 text-muted-foreground" />
+                      {patient.occupancy ? CONDO_OCCUPANCY_LABELS[patient.occupancy] : 'Vínculo não informado'}
+                      {patient.companionName
+                        ? ` · ${patient.companionRelation ? `${patient.companionRelation} ` : ''}${patient.companionName}${patient.companionPhone ? ` (${patient.companionPhone})` : ''}`
+                        : ''}
+                    </p>
                     <p className="flex items-center gap-3">
                       <ShieldCheck className="h-4 w-4 text-muted-foreground" />
                       Taxa: {CONDO_FEE_LABELS[patient.condoFeeStatus || 'unknown']}
                       {patient.condoFeeDue ? ` · vence ${format(parseISO(patient.condoFeeDue), 'dd/MM/yyyy')}` : ''}
                     </p>
+                    </>
                     ) : isGym ? null : (
                     <p className="flex items-center gap-3">
                       <ShieldCheck className="h-4 w-4 text-muted-foreground" />

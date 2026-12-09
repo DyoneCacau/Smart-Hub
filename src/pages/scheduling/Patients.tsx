@@ -23,7 +23,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
-import { CONDO_FEE_LABELS, isCondoSegment, residentUnitLabel } from '@/lib/condoBooking';
+import { CONDO_FEE_LABELS, CONDO_OCCUPANCY_LABELS, isCondoSegment, residentUnitLabel } from '@/lib/condoBooking';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { useAppointments, usePatients, useProfessionals } from '@/hooks/useScheduling';
 import { patientAge, patientInitials, whatsappLink } from '@/lib/patientFormat';
@@ -259,7 +259,9 @@ export default function Patients() {
                           <h3 className="truncate font-semibold">{patient.name}</h3>
                           <p className="text-sm text-muted-foreground">
                             {isCondo
-                              ? residentUnitLabel(patient) || 'Unidade não informada'
+                              ? [residentUnitLabel(patient) || 'Unidade não informada', patient.occupancy ? CONDO_OCCUPANCY_LABELS[patient.occupancy] : null]
+                                  .filter(Boolean)
+                                  .join(' · ')
                               : age !== null
                                 ? `${age} anos`
                                 : 'Idade não informada'}

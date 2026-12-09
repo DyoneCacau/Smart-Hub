@@ -57,6 +57,10 @@ describe('reserva do deck', () => {
       block: 'B',
       apartment: '42',
       floor: '4',
+      occupancy: 'owner',
+      companionRelation: 'Esposa',
+      companionName: 'Marina Souza',
+      companionPhone: '(11) 97777-6666',
       condoFeeStatus: 'paid',
       condoFeeDue: '2026-12-10',
       condoFeeAmount: 450,
@@ -77,6 +81,9 @@ describe('reserva do deck', () => {
     } satisfies Patient);
     expect(patient.block).toBe('B');
     expect(patient.apartment).toBe('42');
+    expect(patient.occupancy).toBe('owner');
+    expect(patient.companionRelation).toBe('Esposa');
+    expect(patient.companionName).toBe('Marina Souza');
     expect(patient.condoFeeStatus).toBe('paid');
     expect(patient.clinical_notes).toBe('Leva a churrasqueira limpa.');
     expect(decodeCondoNotes(patient.clinical_notes)).toBeNull();

@@ -17,6 +17,11 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { friendlyFormError } from '@/hooks/useHubForms';
+import {
+  CONDO_RESIDENT_FORM_DESCRIPTION,
+  CONDO_RESIDENT_FORM_QUESTIONS,
+  CONDO_RESIDENT_FORM_SUCCESS,
+} from '@/lib/condoResidentForm';
 import { createLocalId } from '@/lib/localStore';
 import { normalizeSlug } from '@/services/smartHub/slugUtils';
 import { CRM_STAGES, type CrmLeadStage } from '@/types/crm';
@@ -69,8 +74,21 @@ interface FormEditorDialogProps {
 
 export function FormEditorDialog({ open, onOpenChange, form, hubSlug, onSave }: FormEditorDialogProps) {
   const { segment } = useClinicSettings();
-  const place = segment.id === 'academia' ? 'academia' : 'clínica';
-  const initial = form ?? DEFAULT_FORM;
+  const isCondo = segment.id === 'condominio';
+  const place = segment.id === 'academia' ? 'academia' : isCondo ? 'condomínio' : 'clínica';
+  const condoStarter: HubFormInput | null =
+    !form && isCondo
+      ? {
+          ...DEFAULT_FORM,
+          title: 'Cadastro de morador',
+          slug: 'cadastro-de-morador',
+          description: CONDO_RESIDENT_FORM_DESCRIPTION,
+          questions: CONDO_RESIDENT_FORM_QUESTIONS,
+          ask_email: true,
+          success_message: CONDO_RESIDENT_FORM_SUCCESS,
+        }
+      : null;
+  const initial = form ?? condoStarter ?? DEFAULT_FORM;
   const [values, setValues] = useState<Omit<HubFormInput, 'questions'>>({
     title: initial.title,
     slug: initial.slug,
@@ -83,7 +101,7 @@ export function FormEditorDialog({ open, onOpenChange, form, hubSlug, onSave }: 
     is_active: initial.is_active,
   });
   const [questions, setQuestions] = useState<DraftQuestion[]>(
-    form ? form.questions.map(toDraft) : [newQuestion()],
+    (form ?? condoStarter)?.questions.map(toDraft) ?? [newQuestion()],
   );
   const [slugTouched, setSlugTouched] = useState(Boolean(form));
   const [saving, setSaving] = useState(false);
@@ -215,9 +233,26 @@ export function FormEditorDialog({ open, onOpenChange, form, hubSlug, onSave }: 
           </section>
 
           <section className="space-y-3">
-            <div>
-              <h3 className="text-sm font-semibold">Dados de contato</h3>
-              <p className="text-xs text-muted-foreground">Nome e WhatsApp são sempre pedidos, para o card do Kanban.</p>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold">Dados de contato</h3>
+                <p className="text-xs text-muted-foreground">Nome e WhatsApp são sempre pedidos, para o card do Kanban.</p>
+              </div>
+              {isCondo ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setQuestions(CONDO_RESIDENT_FORM_QUESTIONS.map(toDraft));
+                    set('ask_email', true);
+                    set('description', values.description?.trim() ? values.description : CONDO_RESIDENT_FORM_DESCRIPTION);
+                    set('success_message', CONDO_RESIDENT_FORM_SUCCESS);
+                  }}
+                >
+                  Campos do morador
+                </Button>
+              ) : null}
             </div>
             <div className="flex items-center justify-between rounded-lg border px-3 py-2">
               <Label htmlFor="form-email" className="font-normal">

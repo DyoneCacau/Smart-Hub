@@ -25,6 +25,8 @@ export type PatientStatus = 'active' | 'inactive';
 /** Situação da taxa, guardada para uso futuro (cobrança ainda não automatizada). */
 export type CondoFeeStatus = 'unknown' | 'paid' | 'open' | 'exempt';
 
+export type CondoOccupancy = 'owner' | 'tenant';
+
 export interface Patient {
   id: string;
   name: string;
@@ -40,6 +42,10 @@ export interface Patient {
   block?: string | null;
   apartment?: string | null;
   floor?: string | null;
+  occupancy?: CondoOccupancy | null;
+  companionRelation?: string | null;
+  companionName?: string | null;
+  companionPhone?: string | null;
   condoFeeStatus?: CondoFeeStatus | null;
   /** yyyy-MM-dd */
   condoFeeDue?: string | null;

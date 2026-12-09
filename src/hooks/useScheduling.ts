@@ -189,6 +189,10 @@ export function usePatients() {
         changes.block !== undefined ||
         changes.apartment !== undefined ||
         changes.floor !== undefined ||
+        changes.occupancy !== undefined ||
+        changes.companionName !== undefined ||
+        changes.companionRelation !== undefined ||
+        changes.companionPhone !== undefined ||
         changes.condoFeeStatus !== undefined ||
         changes.clinical_notes !== undefined
       ) {

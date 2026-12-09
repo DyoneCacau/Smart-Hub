@@ -1,6 +1,6 @@
 import { addDays, format, startOfDay } from 'date-fns';
 import { WEEKDAY_SHORT_LABELS, type BusinessHours, type CondoShiftConfig } from '@/lib/clinicSettings';
-import type { Appointment, CondoFeeStatus, Patient, PatientInput } from '@/types/scheduling';
+import type { Appointment, CondoFeeStatus, CondoOccupancy, Patient, PatientInput } from '@/types/scheduling';
 
 /** Janela máxima: hoje e os 30 dias seguintes. */
 export const CONDO_HORIZON_DAYS = 30;
@@ -27,6 +27,13 @@ export const CONDO_FEE_LABELS: Record<CondoFeeStatus, string> = {
   exempt: 'Isento',
 };
 
+export const CONDO_OCCUPANCY_LABELS: Record<CondoOccupancy, string> = {
+  owner: 'Proprietário',
+  tenant: 'Inquilino',
+};
+
+export const CONDO_COMPANION_RELATIONS = ['Esposa', 'Esposo', 'Filho', 'Filha', 'Pai', 'Mãe', 'Outro'] as const;
+
 const NOTE_PREFIX = 'CONDO1\n';
 
 export interface CondoProfile {
@@ -34,6 +41,10 @@ export interface CondoProfile {
   block: string | null;
   apartment: string | null;
   floor: string | null;
+  occupancy: CondoOccupancy | null;
+  companionRelation: string | null;
+  companionName: string | null;
+  companionPhone: string | null;
   condoFeeStatus: CondoFeeStatus;
   condoFeeDue: string | null;
   condoFeeAmount: number | null;
@@ -228,6 +239,10 @@ function blankProfile(notes: string | null): CondoProfile {
     block: null,
     apartment: null,
     floor: null,
+    occupancy: null,
+    companionRelation: null,
+    companionName: null,
+    companionPhone: null,
     condoFeeStatus: 'unknown',
     condoFeeDue: null,
     condoFeeAmount: null,
@@ -241,6 +256,10 @@ export function encodeCondoNotes(profile: CondoProfile): string {
     block: profile.block,
     apartment: profile.apartment,
     floor: profile.floor,
+    occupancy: profile.occupancy,
+    companionRelation: profile.companionRelation,
+    companionName: profile.companionName,
+    companionPhone: profile.companionPhone,
     condoFeeStatus: profile.condoFeeStatus,
     condoFeeDue: profile.condoFeeDue,
     condoFeeAmount: profile.condoFeeAmount,
@@ -258,6 +277,7 @@ export function decodeCondoNotes(value: string | null | undefined): CondoProfile
   try {
     const raw = JSON.parse(jsonText) as Partial<CondoProfile>;
     const status = raw.condoFeeStatus;
+    const occupancy = raw.occupancy === 'owner' || raw.occupancy === 'tenant' ? raw.occupancy : null;
     const feeStatus: CondoFeeStatus =
       status === 'paid' || status === 'open' || status === 'exempt' || status === 'unknown' ? status : 'unknown';
     const amount = raw.condoFeeAmount;
@@ -266,6 +286,10 @@ export function decodeCondoNotes(value: string | null | undefined): CondoProfile
       block: raw.block?.trim() || null,
       apartment: raw.apartment?.trim() || null,
       floor: raw.floor?.trim() || null,
+      occupancy,
+      companionRelation: raw.companionRelation?.trim() || null,
+      companionName: raw.companionName?.trim() || null,
+      companionPhone: raw.companionPhone?.trim() || null,
       condoFeeStatus: feeStatus,
       condoFeeDue: raw.condoFeeDue || null,
       condoFeeAmount: typeof amount === 'number' && Number.isFinite(amount) ? amount : null,
@@ -282,6 +306,8 @@ function carriesCondoFields(input: Partial<PatientInput>): boolean {
     input.block !== undefined ||
     input.apartment !== undefined ||
     input.floor !== undefined ||
+    input.occupancy !== undefined ||
+    input.companionName !== undefined ||
     input.condoFeeStatus !== undefined
   );
 }
@@ -294,6 +320,10 @@ export function packPatient(input: PatientInput): PatientInput {
     block: input.block?.trim() || null,
     apartment: input.apartment?.trim() || null,
     floor: input.floor?.trim() || null,
+    occupancy: input.occupancy === 'owner' || input.occupancy === 'tenant' ? input.occupancy : null,
+    companionRelation: input.companionRelation?.trim() || null,
+    companionName: input.companionName?.trim() || null,
+    companionPhone: input.companionPhone?.trim() || null,
     condoFeeStatus: input.condoFeeStatus || 'unknown',
     condoFeeDue: input.condoFeeDue || null,
     condoFeeAmount: input.condoFeeAmount ?? null,
@@ -311,6 +341,10 @@ export function presentPatient(patient: Patient): Patient {
     block: decoded.block,
     apartment: decoded.apartment,
     floor: decoded.floor,
+    occupancy: decoded.occupancy,
+    companionRelation: decoded.companionRelation,
+    companionName: decoded.companionName,
+    companionPhone: decoded.companionPhone,
     condoFeeStatus: decoded.condoFeeStatus,
     condoFeeDue: decoded.condoFeeDue,
     condoFeeAmount: decoded.condoFeeAmount,

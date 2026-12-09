@@ -47,6 +47,7 @@ function questionRole(question: FormQuestion): 'name' | 'phone' | null {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
+  if (/\b(outra|outro|segunda|segundo|2)\b/.test(label)) return null;
   if (/\b(whatsapp|telefone|celular|fone)\b/.test(label) || /numero de contato/.test(label)) return 'phone';
   if (/\bnome\b/.test(label) && !/\b(empresa|clinica|negocio|empreendimento|estabelecimento|segmento)\b/.test(label)) {
     return 'name';

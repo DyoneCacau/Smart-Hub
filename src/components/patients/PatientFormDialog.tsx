@@ -15,11 +15,12 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
-import { CONDO_FEE_LABELS, isCondoSegment } from '@/lib/condoBooking';
+import { CONDO_COMPANION_RELATIONS, CONDO_FEE_LABELS, CONDO_OCCUPANCY_LABELS, isCondoSegment } from '@/lib/condoBooking';
 import { formatCPF, formatPhone, isValidCPF } from '@/lib/patientFormat';
-import type { CondoFeeStatus, Patient, PatientInput, PatientStatus } from '@/types/scheduling';
+import type { CondoFeeStatus, CondoOccupancy, Patient, PatientInput, PatientStatus } from '@/types/scheduling';
 
 const EMPTY_FORM: PatientInput = {
   name: '',
@@ -32,6 +33,10 @@ const EMPTY_FORM: PatientInput = {
   block: null,
   apartment: null,
   floor: null,
+  occupancy: null,
+  companionRelation: null,
+  companionName: null,
+  companionPhone: null,
   condoFeeStatus: 'unknown',
   condoFeeDue: null,
   condoFeeAmount: null,
@@ -55,6 +60,7 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
   const isCondo = isCondoSegment(segment.id);
   const person = (segment.client?.singular ?? 'Paciente').toLowerCase();
   const [form, setForm] = useState<PatientInput>(EMPTY_FORM);
+  const [extraPerson, setExtraPerson] = useState(false);
   const [newAllergy, setNewAllergy] = useState('');
 
   const insuranceOptions = useMemo(
@@ -71,6 +77,7 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
     } else {
       setForm(EMPTY_FORM);
     }
+    setExtraPerson(Boolean(patient?.companionName?.trim()));
     setNewAllergy('');
   }, [open, patient]);
 
@@ -111,6 +118,15 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
       toast.error('Informe o apartamento');
       return;
     }
+    const companionPhone = form.companionPhone?.trim() || '';
+    if (isCondo && extraPerson && !form.companionName?.trim()) {
+      toast.error('Informe o nome da outra pessoa');
+      return;
+    }
+    if (isCondo && extraPerson && companionPhone && companionPhone.replace(/\D/g, '').length < 10) {
+      toast.error('O telefone da outra pessoa precisa ter DDD');
+      return;
+    }
     if (cpf && !isValidCPF(cpf)) {
       toast.error('CPF inválido. Verifique o número informado.');
       return;
@@ -136,6 +152,10 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
       payload.block = form.block?.trim() || null;
       payload.apartment = form.apartment?.trim() || null;
       payload.floor = form.floor?.trim() || null;
+      payload.occupancy = form.occupancy === 'owner' || form.occupancy === 'tenant' ? form.occupancy : null;
+      payload.companionRelation = extraPerson ? form.companionRelation?.trim() || null : null;
+      payload.companionName = extraPerson ? form.companionName?.trim() || null : null;
+      payload.companionPhone = extraPerson ? companionPhone || null : null;
       payload.condoFeeStatus = form.condoFeeStatus || 'unknown';
       payload.condoFeeDue = form.condoFeeDue || null;
       payload.condoFeeAmount = form.condoFeeAmount ?? null;
@@ -144,6 +164,10 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
       delete payload.block;
       delete payload.apartment;
       delete payload.floor;
+      delete payload.occupancy;
+      delete payload.companionRelation;
+      delete payload.companionName;
+      delete payload.companionPhone;
       delete payload.condoFeeStatus;
       delete payload.condoFeeDue;
       delete payload.condoFeeAmount;
@@ -264,6 +288,79 @@ export function PatientFormDialog({ open, onOpenChange, patient, existingPatient
                   />
                 </div>
               </>
+            ) : null}
+
+            {isCondo ? (
+              <div className="space-y-4 sm:col-span-2">
+                <div className="space-y-2">
+                  <Label>Você é</Label>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(Object.keys(CONDO_OCCUPANCY_LABELS) as CondoOccupancy[]).map((value) => (
+                      <Button
+                        key={value}
+                        type="button"
+                        variant={form.occupancy === value ? 'default' : 'outline'}
+                        onClick={() => setForm({ ...form, occupancy: value })}
+                      >
+                        {CONDO_OCCUPANCY_LABELS[value]}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-4 rounded-lg border p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium">Outra pessoa no apartamento</p>
+                      <p className="text-xs text-muted-foreground">Esposa, esposo, filho ou outro morador da mesma unidade.</p>
+                    </div>
+                    <Switch
+                      checked={extraPerson}
+                      onCheckedChange={setExtraPerson}
+                      aria-label="Cadastrar outra pessoa"
+                    />
+                  </div>
+                  {extraPerson ? (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label>Parentesco</Label>
+                        <Select
+                          value={form.companionRelation || undefined}
+                          onValueChange={(value) => setForm({ ...form, companionRelation: value })}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Escolha" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {CONDO_COMPANION_RELATIONS.map((relation) => (
+                              <SelectItem key={relation} value={relation}>
+                                {relation}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="patient-companion-name">Nome *</Label>
+                        <Input
+                          id="patient-companion-name"
+                          value={form.companionName ?? ''}
+                          onChange={(e) => setForm({ ...form, companionName: e.target.value })}
+                          placeholder="Nome da outra pessoa"
+                        />
+                      </div>
+                      <div className="space-y-2 sm:col-span-2">
+                        <Label htmlFor="patient-companion-phone">Telefone</Label>
+                        <Input
+                          id="patient-companion-phone"
+                          value={form.companionPhone ?? ''}
+                          onChange={(e) => setForm({ ...form, companionPhone: formatPhone(e.target.value) })}
+                          placeholder="(11) 97777-7777"
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
             ) : null}
 
             <div className="space-y-2 sm:col-span-2">
