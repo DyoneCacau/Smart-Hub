@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Check, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useAuth } from '@/hooks/useAuth';
 import { isSupabaseConfigured, supabase } from '@/integrations/supabase/client';
+import type { EmailOtpType } from '@supabase/supabase-js';
 import { PASSWORD_RULES } from '@/lib/passwordRules';
 import { cn } from '@/lib/utils';
 
@@ -15,18 +16,47 @@ function linkErrorFromUrl(): string | null {
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
   if (!params.get('error')) return null;
   return params.get('error_code') === 'otp_expired'
-    ? 'Este link expirou ou já foi usado. Peça um novo link para quem te convidou.'
-    : 'Este link não é válido. Peça um novo link para quem te convidou.';
+    ? 'Este link expirou ou já foi usado. Na tela de login, use Esqueci minha senha para receber outro.'
+    : 'Este link não é válido. Na tela de login, use Esqueci minha senha para receber outro.';
 }
 
 /** Destino dos links de convite e de recuperação: o cliente define a própria senha. */
 export default function SetPassword() {
   const { user, isLoading } = useAuth();
   const navigate = useNavigate();
-  const [linkError] = useState(linkErrorFromUrl);
+  const [linkError, setLinkError] = useState(linkErrorFromUrl);
+  const [checkingLink, setCheckingLink] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return Boolean(params.get('token_hash') && params.get('type'));
+  });
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tokenHash = params.get('token_hash');
+    const type = params.get('type');
+    if (!tokenHash || !type) return;
+    let cancelled = false;
+    supabase.auth
+      .verifyOtp({ token_hash: tokenHash, type: type as EmailOtpType })
+      .then(({ error }) => {
+        if (cancelled) return;
+        if (error) {
+          setLinkError(
+            /expired|invalid/i.test(error.message)
+              ? 'Este link expirou ou já foi usado. Na tela de login, use Esqueci minha senha para receber outro.'
+              : 'Este link não é válido. Na tela de login, use Esqueci minha senha para receber outro.',
+          );
+        }
+        window.history.replaceState({}, '', '/definir-senha');
+        setCheckingLink(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (!isSupabaseConfigured) return <Navigate to="/" replace />;
 
@@ -58,7 +88,7 @@ export default function SetPassword() {
           <CardDescription>{user?.email ?? 'Crie a senha que você vai usar para entrar no SmartHub.'}</CardDescription>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
+          {isLoading || checkingLink ? (
             <p className="text-center text-sm text-muted-foreground">Validando o link…</p>
           ) : !user ? (
             <div className="space-y-4 text-center text-sm">

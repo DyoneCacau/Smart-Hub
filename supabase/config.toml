@@ -1,5 +1,14 @@
 project_id = "jahjwuydesfytlmjwucx"
 
+[auth]
+site_url = "https://smart-hub-sable.vercel.app"
+additional_redirect_urls = [
+  "https://smart-hub-sable.vercel.app",
+  "https://smart-hub-sable.vercel.app/**",
+  "http://localhost:8080",
+  "http://localhost:8080/**",
+]
+
 [functions.asaas-webhook]
 verify_jwt = false
 

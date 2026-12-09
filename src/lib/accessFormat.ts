@@ -33,12 +33,18 @@ const PUBLIC_APP_URL = (
   (import.meta.env.VITE_APP_URL as string | undefined) || 'https://smart-hub-sable.vercel.app'
 ).replace(/\/$/, '');
 
+/** Destino do e-mail “esqueci minha senha” e dos convites. */
+export function passwordResetRedirect(): string {
+  return `${PUBLIC_APP_URL}/definir-senha`;
+}
+
 /** Troca redirect_to de localhost pelo app publicado, para o cliente abrir em produção. */
 export function publicActionLink(actionLink: string | null | undefined): string | null {
   if (!actionLink) return null;
-  const target = `${PUBLIC_APP_URL}/definir-senha`;
+  const target = passwordResetRedirect();
   try {
     const url = new URL(actionLink);
+    if (url.searchParams.has('token_hash')) return url.toString();
     const current = url.searchParams.get('redirect_to') ?? '';
     if (/localhost|127\.0\.0\.1/i.test(current) || !current) {
       url.searchParams.set('redirect_to', target);

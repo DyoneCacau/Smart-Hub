@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster } from "sonner";
 import { RequireAuth } from "@/components/auth/RequireAuth";
 import { RequireFeature } from "@/components/auth/RequireFeature";
@@ -51,11 +51,20 @@ function Home() {
   );
 }
 
+function AuthErrorRedirect() {
+  const location = useLocation();
+  if (location.pathname === '/definir-senha') return null;
+  const hash = window.location.hash.replace(/^#/, '');
+  if (!hash.includes('error=')) return null;
+  return <Navigate to={{ pathname: '/definir-senha', hash }} replace />;
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
+          <AuthErrorRedirect />
           <Routes>
             <Route path="/login" element={<Auth />} />
             <Route path="/hub/:slug" element={<PublicSmartHub />} />

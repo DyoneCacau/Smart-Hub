@@ -84,6 +84,20 @@ function appUrl(req: Request): string {
   return PUBLIC_APP_FALLBACK;
 }
 
+/** Link abre o app publicado. O token só é usado quando a pessoa abre a página, não no clique do provedor de e-mail. */
+function appEntryLink(
+  redirectTo: string,
+  properties: { hashed_token?: string; verification_type?: string; action_link?: string } | null | undefined,
+): string | null {
+  const token = properties?.hashed_token;
+  const type = properties?.verification_type;
+  if (!token || !type) return properties?.action_link ?? null;
+  const url = new URL(redirectTo);
+  url.searchParams.set('token_hash', token);
+  url.searchParams.set('type', type);
+  return url.toString();
+}
+
 // ---------------------------------------------------------------------------
 // Asaas
 // ---------------------------------------------------------------------------
@@ -206,7 +220,7 @@ async function inviteClient(req: Request, db: SupabaseClient, body: Json) {
   })
 
   let userId = data?.user?.id ?? null
-  let actionLink = data?.properties?.action_link ?? null
+  let actionLink = redirectTo ? appEntryLink(redirectTo, data?.properties) : data?.properties?.action_link ?? null
 
   if (error || !userId) {
     const already = /already|registered|exists/i.test(error?.message ?? '')
@@ -237,7 +251,7 @@ async function inviteClient(req: Request, db: SupabaseClient, body: Json) {
       )
     }
     const recovery = await db.auth.admin.generateLink({ type: 'magiclink', email, options: { redirectTo } })
-    actionLink = recovery.data?.properties?.action_link ?? null
+    actionLink = redirectTo ? appEntryLink(redirectTo, recovery.data?.properties) : recovery.data?.properties?.action_link ?? null
     await applyInviteTerms(db, created.id, userId, phone, trialDays, monthlyPrice, body)
     return {
       ok: true,
@@ -268,7 +282,11 @@ async function accessLink(req: Request, db: SupabaseClient, body: Json) {
   const redirectTo = appUrl(req) ? `${appUrl(req)}/definir-senha` : undefined
   const { data, error } = await db.auth.admin.generateLink({ type: 'recovery', email, options: { redirectTo } })
   if (error) throw new HttpError(400, error.message)
-  return { ok: true, email, action_link: data.properties?.action_link ?? null }
+  return {
+    ok: true,
+    email,
+    action_link: redirectTo ? appEntryLink(redirectTo, data.properties) : data.properties?.action_link ?? null,
+  }
 }
 
 async function asaasCreateSubscription(db: SupabaseClient, body: Json) {
