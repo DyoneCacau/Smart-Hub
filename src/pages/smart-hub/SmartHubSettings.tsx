@@ -485,6 +485,7 @@ export default function SmartHubSettings() {
           hasSmartHubModule,
           hasAgendaModule: hasAgenda,
           skipProfessional: bookingPick === 'room',
+          optionalSetup: segment.id === 'academia' || segment.id === 'condominio',
         });
         setBookingChecklist(readiness.items);
         if (!readiness.ok) {
@@ -577,6 +578,7 @@ export default function SmartHubSettings() {
         hasSmartHubModule,
         hasAgendaModule: hasAgenda,
         skipProfessional: bookingPick === 'room',
+        optionalSetup: segment.id === 'academia' || segment.id === 'condominio',
       });
       setBookingChecklist(readiness.items);
       if (!readiness.ok) {

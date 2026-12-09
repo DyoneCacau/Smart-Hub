@@ -49,7 +49,7 @@ export function isValidBookingDuration(minutes: number): boolean {
  */
 export function evaluateBookingReadiness(
   snapshot: BookingReadinessSnapshot,
-  options?: { skipProfessional?: boolean }
+  options?: { skipProfessional?: boolean; optionalSetup?: boolean }
 ): BookingReadinessResult {
   const activeProcedures = snapshot.procedures.filter(
     (p) => p.is_active !== false && isValidBookingDuration(Number(p.duration_minutes))
@@ -80,7 +80,7 @@ export function evaluateBookingReadiness(
 
   const hasEligibleCombo = catalog.some((proc) => proc.professionals.length > 0);
 
-  const items: BookingReadinessItem[] = [
+  const moduleItems: BookingReadinessItem[] = [
     {
       id: 'module_smart_hub',
       label: 'Módulo Smart Hub disponível no plano',
@@ -91,27 +91,33 @@ export function evaluateBookingReadiness(
       label: 'Módulo Agenda disponível no plano',
       ok: snapshot.hasAgendaModule === true,
     },
-    {
-      id: 'procedure_active',
-      label: 'Pelo menos um procedimento ativo com duração válida (5–720 min)',
-      ok: activeProcedures.length > 0,
-    },
-    {
-      id: 'professional_active',
-      label: 'Pelo menos um profissional ativo',
-      ok: options?.skipProfessional === true || activeProfessionals.length > 0,
-    },
-    {
-      id: 'work_schedule',
-      label: 'Pelo menos uma jornada ativa cadastrada',
-      ok: options?.skipProfessional === true || professionalsWithSchedule.length > 0,
-    },
-    {
-      id: 'eligible_combo',
-      label: 'Combinação elegível profissional ↔ procedimento com jornada',
-      ok: options?.skipProfessional === true || hasEligibleCombo,
-    },
   ];
+  // Academia e condomínio ativam o agendamento online sem cadastro prévio.
+  const setupItems: BookingReadinessItem[] = options?.optionalSetup
+    ? []
+    : [
+        {
+          id: 'procedure_active',
+          label: 'Pelo menos um procedimento ativo com duração válida (5–720 min)',
+          ok: activeProcedures.length > 0,
+        },
+        {
+          id: 'professional_active',
+          label: 'Pelo menos um profissional ativo',
+          ok: options?.skipProfessional === true || activeProfessionals.length > 0,
+        },
+        {
+          id: 'work_schedule',
+          label: 'Pelo menos uma jornada ativa cadastrada',
+          ok: options?.skipProfessional === true || professionalsWithSchedule.length > 0,
+        },
+        {
+          id: 'eligible_combo',
+          label: 'Combinação elegível profissional ↔ procedimento com jornada',
+          ok: options?.skipProfessional === true || hasEligibleCombo,
+        },
+      ];
+  const items = [...moduleItems, ...setupItems];
 
   return {
     ok: items.every((i) => i.ok),
@@ -133,13 +139,15 @@ export async function fetchBookingReadiness(params: {
   hasSmartHubModule: boolean;
   hasAgendaModule: boolean;
   skipProfessional?: boolean;
+  /** Academia e condomínio: procedimento, profissional e jornada não bloqueiam a ativação. */
+  optionalSetup?: boolean;
 }): Promise<BookingReadinessResult> {
-  const { clinicId, hasSmartHubModule, hasAgendaModule, skipProfessional } = params;
+  const { clinicId, hasSmartHubModule, hasAgendaModule, skipProfessional, optionalSetup } = params;
 
   if (!isSupabaseConfigured) {
     return evaluateBookingReadiness(
       localBookingReadinessSnapshot({ hasSmartHubModule, hasAgendaModule }),
-      { skipProfessional }
+      { skipProfessional, optionalSetup }
     );
   }
 
@@ -182,5 +190,5 @@ export async function fetchBookingReadiness(params: {
             .map((p) => ({ professional_id: p.id, is_active: true }))
         : [],
     links: [],
-  }, { skipProfessional });
+  }, { skipProfessional, optionalSetup });
 }

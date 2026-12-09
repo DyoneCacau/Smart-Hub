@@ -37,6 +37,7 @@ import {
 } from '@/lib/buttonFlagStyle';
 import { ensureHubFonts, hubFontFamily } from '@/lib/hubFonts';
 import { isPublicBookingEnabled } from '@/components/smart-hub/buttonIntentOptions';
+import { isCondoSegment } from '@/lib/condoBooking';
 import { useSmartHub } from '@/hooks/useSmartHub';
 import { useHubButtons } from '@/hooks/useHubButtons';
 import { useHubForms } from '@/hooks/useHubForms';
@@ -192,7 +193,9 @@ export default function SmartHubButtons() {
   const { clinicId } = useClinic();
   const { segment } = useClinicSettings();
   const isGym = segment.id === 'academia';
-  const place = isGym ? 'academia' : 'clínica';
+  const isCondo = isCondoSegment(segment.id);
+  const relaxedBooking = isGym || isCondo;
+  const place = isCondo ? 'condomínio' : isGym ? 'academia' : 'clínica';
   const { user } = useAuth();
   const { hub, isLoading, updateHub } = useSmartHub();
   const buttonFont = hubFontFamily(hub?.visual_config?.button_font || hub?.visual_config?.title_font);
@@ -219,7 +222,7 @@ export default function SmartHubButtons() {
   const imageFileRef = useRef<File | null>(null);
 
   const readinessQuery = useQuery({
-    queryKey: ['smart-hub-booking-readiness', clinicId, hub?.visual_config?.booking_pick],
+    queryKey: ['smart-hub-booking-readiness', clinicId, hub?.visual_config?.booking_pick, relaxedBooking],
     enabled: Boolean(clinicId && hub),
     queryFn: () =>
       fetchBookingReadiness({
@@ -227,6 +230,7 @@ export default function SmartHubButtons() {
         hasSmartHubModule: true,
         hasAgendaModule: true,
         skipProfessional: hub?.visual_config?.booking_pick === 'room',
+        optionalSetup: relaxedBooking,
       }),
   });
   const readiness = readinessQuery.data;
@@ -495,9 +499,11 @@ export default function SmartHubButtons() {
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground">
-              {isGym
-                ? 'Ao clicar no botão, o visitante escolhe a sala, a data e um horário livre. A reserva entra direto na Agenda.'
-                : 'Ao clicar no botão, o visitante escolhe o procedimento, o profissional, a data e um horário livre na sua agenda. O agendamento entra direto na Agenda como confirmado.'}
+              {isCondo
+                ? 'Ao clicar no botão, o visitante reserva o espaço. A reserva entra direto na Agenda.'
+                : isGym
+                  ? 'Ao clicar no botão, o visitante escolhe a sala, a data e um horário livre. A reserva entra direto na Agenda.'
+                  : 'Ao clicar no botão, o visitante escolhe o procedimento, o profissional, a data e um horário livre na sua agenda. O agendamento entra direto na Agenda como confirmado.'}
             </p>
           </div>
         </div>
