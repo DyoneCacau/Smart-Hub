@@ -4,8 +4,11 @@ import {
   CONDO_HORIZON_DAYS,
   DEFAULT_CONDO_SHIFTS,
   condoDateBounds,
+  condoSpaceLabel,
   decodeCondoNotes,
+  decodeCondoSpace,
   encodeCondoNotes,
+  encodeCondoSpace,
   isCondoDateOpen,
   isShiftStillOpen,
   presentPatient,
@@ -77,6 +80,15 @@ describe('reserva do deck', () => {
     expect(patient.condoFeeStatus).toBe('paid');
     expect(patient.clinical_notes).toBe('Leva a churrasqueira limpa.');
     expect(decodeCondoNotes(patient.clinical_notes)).toBeNull();
+  });
+
+  it('guarda se o espaço usa deck, churrasqueira ou piscina', () => {
+    const stored = encodeCondoSpace({ deck: true, grill: false, pool: true }, 'Levar o controle do portão.');
+    const decoded = decodeCondoSpace(stored);
+    expect(decoded.use).toEqual({ deck: true, grill: false, pool: true });
+    expect(decoded.notes).toBe('Levar o controle do portão.');
+    expect(condoSpaceLabel(decoded.use)).toBe('Deck, Piscina');
+    expect(decodeCondoSpace('Observação antiga').use).toBeNull();
   });
 
   it('usa os turnos configurados do cliente e recusa sobreposição', () => {

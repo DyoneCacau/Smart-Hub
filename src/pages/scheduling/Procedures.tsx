@@ -24,6 +24,15 @@ import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { useProcedures } from '@/hooks/useScheduling';
 import {
+  CONDO_AREA_FIELDS,
+  DEFAULT_CONDO_SPACE,
+  condoSpaceLabel,
+  decodeCondoSpace,
+  encodeCondoSpace,
+  isCondoSegment,
+  type CondoSpaceUse,
+} from '@/lib/condoBooking';
+import {
   BILLING_UNIT_LABELS,
   type Procedure,
   type ProcedureBillingUnit,
@@ -49,6 +58,7 @@ function currency(value: number): string {
 export default function Procedures() {
   const { procedures, createProcedure, addProcedureTemplates, updateProcedure, removeProcedure } = useProcedures();
   const { segment } = useClinicSettings();
+  const isCondo = isCondoSegment(segment.id);
   const { confirmWithPassword, passwordGate } = usePasswordGate();
   const { singular, plural } = segment.service;
   const singularLower = singular.toLowerCase();
@@ -57,6 +67,7 @@ export default function Procedures() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Procedure | null>(null);
   const [form, setForm] = useState<ProcedureInput>(EMPTY_FORM);
+  const [spaceUse, setSpaceUse] = useState<CondoSpaceUse>(DEFAULT_CONDO_SPACE);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [status, setStatus] = useState('all');
@@ -104,11 +115,16 @@ export default function Procedures() {
 
   const handleAddTemplates = () => {
     const added = addProcedureTemplates(segment.templates);
-    toast.success(`${added} ${added === 1 ? singularLower : pluralLower} sugerido(s) adicionado(s). Revise os preços.`);
+    toast.success(
+      isCondo
+        ? `${added} ${added === 1 ? singularLower : pluralLower} sugerido(s) adicionado(s).`
+        : `${added} ${added === 1 ? singularLower : pluralLower} sugerido(s) adicionado(s). Revise os preços.`,
+    );
   };
 
   const openNew = () => {
     setEditing(null);
+    setSpaceUse(DEFAULT_CONDO_SPACE);
     setForm({ ...EMPTY_FORM, category: segment.categories[0] ?? '' });
     setDialogOpen(true);
   };
@@ -121,8 +137,14 @@ export default function Procedures() {
     });
     if (!ok) return;
     const { id: _id, ...rest } = procedure;
+    const decoded = isCondo ? decodeCondoSpace(rest.description) : null;
     setEditing(procedure);
-    setForm({ ...rest, preparation: rest.preparation ?? null });
+    setSpaceUse(decoded?.use ?? DEFAULT_CONDO_SPACE);
+    setForm({
+      ...rest,
+      description: decoded ? decoded.notes : rest.description,
+      preparation: rest.preparation ?? null,
+    });
     setDialogOpen(true);
   };
 
@@ -132,12 +154,18 @@ export default function Procedures() {
       toast.error('Informe uma duração válida em minutos');
       return;
     }
+    if (isCondo && !spaceUse.deck && !spaceUse.grill && !spaceUse.pool) {
+      toast.error('Marque deck, churrasqueira ou piscina.');
+      return;
+    }
+    const notes = form.description?.trim() || null;
     const payload: ProcedureInput = {
       ...form,
       name: form.name.trim(),
       category: form.category.trim() || 'Outros',
-      description: form.description?.trim() || null,
+      description: isCondo ? encodeCondoSpace(spaceUse, notes) : notes,
       preparation: form.preparation?.trim() || null,
+      ...(isCondo ? { default_price: 0, default_commission: null, billing_unit: 'appointment' as const } : {}),
     };
 
     if (editing) {
@@ -170,8 +198,12 @@ export default function Procedures() {
 
   return (
     <AppLayout
-      title={`${plural} e preços`}
-      description={`Cadastre os ${pluralLower} ${segment.establishmentOf}, com preço, duração e preparo`}
+      title={isCondo ? plural : `${plural} e preços`}
+      description={
+        isCondo
+          ? `Cadastre os ${pluralLower} ${segment.establishmentOf} e marque se a reserva usa o deck, a churrasqueira ou a piscina`
+          : `Cadastre os ${pluralLower} ${segment.establishmentOf}, com preço, duração e preparo`
+      }
       actions={
         <div className="flex flex-wrap gap-2">
           {missingTemplates.length > 0 && (
@@ -266,8 +298,14 @@ export default function Procedures() {
                       <TableHead>{singular}</TableHead>
                       <TableHead>Categoria</TableHead>
                       <TableHead>Duração</TableHead>
-                      <TableHead>Preço</TableHead>
-                      <TableHead>Comissão sugerida</TableHead>
+                      {isCondo ? (
+                        <TableHead>Uso</TableHead>
+                      ) : (
+                        <>
+                          <TableHead>Preço</TableHead>
+                          <TableHead>Comissão sugerida</TableHead>
+                        </>
+                      )}
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Ações</TableHead>
                     </TableRow>
@@ -277,9 +315,11 @@ export default function Procedures() {
                       <TableRow key={procedure.id}>
                         <TableCell>
                           <p className="font-medium">{procedure.name}</p>
-                          <p className="text-xs text-muted-foreground">
-                            por {BILLING_UNIT_LABELS[procedure.billing_unit].toLowerCase()}
-                          </p>
+                          {isCondo ? null : (
+                            <p className="text-xs text-muted-foreground">
+                              por {BILLING_UNIT_LABELS[procedure.billing_unit].toLowerCase()}
+                            </p>
+                          )}
                           {procedure.preparation && (
                             <p className="mt-1 max-w-xs text-xs text-amber-700">Preparo: {procedure.preparation}</p>
                           )}
@@ -293,10 +333,16 @@ export default function Procedures() {
                             {procedure.duration_minutes} min
                           </span>
                         </TableCell>
-                        <TableCell className="font-medium">{currency(procedure.default_price)}</TableCell>
-                        <TableCell>
-                          {procedure.default_commission == null ? '—' : `${procedure.default_commission}%`}
-                        </TableCell>
+                        {isCondo ? (
+                          <TableCell>{condoSpaceLabel(decodeCondoSpace(procedure.description).use)}</TableCell>
+                        ) : (
+                          <>
+                            <TableCell className="font-medium">{currency(procedure.default_price)}</TableCell>
+                            <TableCell>
+                              {procedure.default_commission == null ? '—' : `${procedure.default_commission}%`}
+                            </TableCell>
+                          </>
+                        )}
                         <TableCell>
                           <Badge className={procedure.is_active ? 'bg-emerald-500' : 'bg-muted text-muted-foreground'}>
                             {procedure.is_active ? 'Ativo' : 'Inativo'}
@@ -323,7 +369,9 @@ export default function Procedures() {
           <DialogHeader>
             <DialogTitle>{editing ? `Editar ${singularLower}` : `Novo ${singularLower}`}</DialogTitle>
             <DialogDescription>
-              Preço, duração e preparo são usados automaticamente ao criar um agendamento na Agenda.
+              {isCondo
+                ? 'Marque se a reserva usa só o deck, a churrasqueira, a piscina ou mais de um.'
+                : 'Preço, duração e preparo são usados automaticamente ao criar um agendamento na Agenda.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -352,14 +400,16 @@ export default function Procedures() {
                 ))}
               </datalist>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="procedure-price">Preço padrão</Label>
-              <CurrencyInput
-                id="procedure-price"
-                value={form.default_price}
-                onValueChange={(value) => setForm({ ...form, default_price: value })}
-              />
-            </div>
+            {isCondo ? null : (
+              <div className="space-y-2">
+                <Label htmlFor="procedure-price">Preço padrão</Label>
+                <CurrencyInput
+                  id="procedure-price"
+                  value={form.default_price}
+                  onValueChange={(value) => setForm({ ...form, default_price: value })}
+                />
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="procedure-duration">Duração (minutos)</Label>
               <Input
@@ -371,42 +421,64 @@ export default function Procedures() {
                 onChange={(event) => setForm({ ...form, duration_minutes: Number(event.target.value) })}
               />
             </div>
-            <div className="space-y-2">
-              <Label>Unidade de cobrança</Label>
-              <Select
-                value={form.billing_unit}
-                onValueChange={(value) => setForm({ ...form, billing_unit: value as ProcedureBillingUnit })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(BILLING_UNIT_LABELS).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
+            {isCondo ? (
+              <div className="space-y-2 sm:col-span-2">
+                <Label>O que a reserva usa</Label>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {CONDO_AREA_FIELDS.map((field) => (
+                    <div key={field.key} className="flex items-center justify-between rounded-lg border px-3 py-2">
+                      <Label htmlFor={`space-${field.key}`}>{field.label}</Label>
+                      <Switch
+                        id={`space-${field.key}`}
+                        checked={spaceUse[field.key]}
+                        onCheckedChange={(checked) =>
+                          setSpaceUse((current) => ({ ...current, [field.key]: checked }))
+                        }
+                      />
+                    </div>
                   ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="procedure-commission">Comissão sugerida (%)</Label>
-              <Input
-                id="procedure-commission"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                value={form.default_commission ?? ''}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    default_commission: event.target.value === '' ? null : Number(event.target.value),
-                  })
-                }
-                placeholder="Opcional"
-              />
-            </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <Label>Unidade de cobrança</Label>
+                  <Select
+                    value={form.billing_unit}
+                    onValueChange={(value) => setForm({ ...form, billing_unit: value as ProcedureBillingUnit })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(BILLING_UNIT_LABELS).map(([value, label]) => (
+                        <SelectItem key={value} value={value}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="procedure-commission">Comissão sugerida (%)</Label>
+                  <Input
+                    id="procedure-commission"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={form.default_commission ?? ''}
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        default_commission: event.target.value === '' ? null : Number(event.target.value),
+                      })
+                    }
+                    placeholder="Opcional"
+                  />
+                </div>
+              </>
+            )}
             <div className="flex items-center justify-between rounded-lg border px-3 py-2">
               <Label htmlFor="procedure-active">{singular} ativo</Label>
               <Switch
@@ -417,16 +489,22 @@ export default function Procedures() {
             </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="procedure-preparation">
-                {segment.id === 'academia' ? 'Orientações para quem reserva' : 'Orientações de preparo para o paciente'}
+                {isCondo
+                  ? 'Orientações para o morador'
+                  : segment.id === 'academia'
+                    ? 'Orientações para quem reserva'
+                    : 'Orientações de preparo para o paciente'}
               </Label>
               <Textarea
                 id="procedure-preparation"
                 value={form.preparation || ''}
                 onChange={(event) => setForm({ ...form, preparation: event.target.value })}
                 placeholder={
-                  segment.id === 'academia'
-                    ? 'Ex.: Levar toalha e tênis. Aparece na reserva e na mensagem de WhatsApp.'
-                    : 'Ex.: Jejum de 8 horas. Aparece no agendamento e na mensagem de WhatsApp.'
+                  isCondo
+                    ? 'Ex.: Deixar a área limpa ao sair. Aparece na reserva e na mensagem de WhatsApp.'
+                    : segment.id === 'academia'
+                      ? 'Ex.: Levar toalha e tênis. Aparece na reserva e na mensagem de WhatsApp.'
+                      : 'Ex.: Jejum de 8 horas. Aparece no agendamento e na mensagem de WhatsApp.'
                 }
                 rows={2}
               />
@@ -438,9 +516,11 @@ export default function Procedures() {
                 value={form.description || ''}
                 onChange={(event) => setForm({ ...form, description: event.target.value })}
                 placeholder={
-                  segment.id === 'academia'
-                    ? 'Observações internas (não enviadas a quem reserva)'
-                    : 'Observações internas (não enviadas ao paciente)'
+                  isCondo
+                    ? 'Observações internas (não enviadas ao morador)'
+                    : segment.id === 'academia'
+                      ? 'Observações internas (não enviadas a quem reserva)'
+                      : 'Observações internas (não enviadas ao paciente)'
                 }
               />
             </div>

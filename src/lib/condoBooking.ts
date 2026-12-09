@@ -44,6 +44,65 @@ export function isCondoSegment(segmentId: string | null | undefined): boolean {
   return segmentId === 'condominio';
 }
 
+/** O que a reserva do espaço inclui. Fica gravado na descrição, sem coluna nova. */
+export interface CondoSpaceUse {
+  deck: boolean;
+  grill: boolean;
+  pool: boolean;
+}
+
+export const DEFAULT_CONDO_SPACE: CondoSpaceUse = { deck: true, grill: false, pool: false };
+
+const AREA_PREFIX = 'AREA1\n';
+
+export const CONDO_AREA_FIELDS: Array<{ key: keyof CondoSpaceUse; label: string }> = [
+  { key: 'deck', label: 'Deck' },
+  { key: 'grill', label: 'Churrasqueira' },
+  { key: 'pool', label: 'Piscina' },
+];
+
+export function encodeCondoSpace(use: CondoSpaceUse, notes: string | null): string {
+  const body = JSON.stringify({
+    deck: use.deck === true,
+    grill: use.grill === true,
+    pool: use.pool === true,
+  });
+  const text = notes?.trim() || '';
+  return text ? `${AREA_PREFIX}${body}\n${text}` : `${AREA_PREFIX}${body}`;
+}
+
+export function decodeCondoSpace(description: string | null | undefined): {
+  use: CondoSpaceUse | null;
+  notes: string | null;
+} {
+  if (!description?.startsWith(AREA_PREFIX)) {
+    return { use: null, notes: description?.trim() || null };
+  }
+  const rest = description.slice(AREA_PREFIX.length);
+  const breakAt = rest.indexOf('\n');
+  const jsonText = breakAt === -1 ? rest : rest.slice(0, breakAt);
+  const notes = breakAt === -1 ? '' : rest.slice(breakAt + 1);
+  try {
+    const raw = JSON.parse(jsonText) as Partial<CondoSpaceUse>;
+    return {
+      use: {
+        deck: raw.deck === true,
+        grill: raw.grill === true,
+        pool: raw.pool === true,
+      },
+      notes: notes.trim() || null,
+    };
+  } catch {
+    return { use: null, notes: description };
+  }
+}
+
+export function condoSpaceLabel(use: CondoSpaceUse | null): string {
+  if (!use) return '—';
+  const parts = CONDO_AREA_FIELDS.filter((field) => use[field.key]).map((field) => field.label);
+  return parts.length > 0 ? parts.join(', ') : '—';
+}
+
 export function condoDateBounds(today = new Date()): { min: Date; max: Date } {
   const min = startOfDay(today);
   return { min, max: addDays(min, CONDO_HORIZON_DAYS) };
