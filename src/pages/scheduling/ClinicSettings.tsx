@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PixCharge } from '@/components/smart-hub/PixCharge';
-import { SegmentPicker } from '@/components/admin/SegmentPicker';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,7 +24,7 @@ import { useClinicSettings } from '@/hooks/useClinicSettings';
 import { useClinicSpaces } from '@/hooks/useClinicSpaces';
 import { useProcedures } from '@/hooks/useScheduling';
 import { useSmartHub } from '@/hooks/useSmartHub';
-import { DEFAULT_CONDO_SHIFTS, describeCondoRules, isCondoSegment, resolveCondoShifts, shiftsOverlap } from '@/lib/condoBooking';
+import { isCondoSegment, resolveCondoShifts, shiftsOverlap } from '@/lib/condoBooking';
 import type { CondoShiftConfig } from '@/lib/clinicSettings';
 import { timeToMinutes, WEEKDAY_SHORT_LABELS } from '@/lib/clinicSettings';
 import { getHealthSegment, type HealthSegmentId } from '@/lib/healthSegments';
@@ -60,9 +59,7 @@ export default function ClinicSettings() {
   }, [searchParams]);
 
   const [name, setName] = useState(settings?.name ?? '');
-  const [segmentId, setSegmentId] = useState<HealthSegmentId>(
-    (settings?.segment ?? 'multidisciplinar') as HealthSegmentId,
-  );
+  const segmentId = (settings?.segment ?? 'multidisciplinar') as HealthSegmentId;
   const [addTemplates, setAddTemplates] = useState(procedures.length === 0);
   const [workDays, setWorkDays] = useState<number[]>(businessHours.days);
   const [openTime, setOpenTime] = useState(businessHours.start);
@@ -79,26 +76,8 @@ export default function ClinicSettings() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (settings?.segment) setSegmentId(settings.segment as HealthSegmentId);
-  }, [settings?.segment]);
-
-  useEffect(() => {
     setShifts(resolveCondoShifts(settings?.businessHours));
   }, [settings?.businessHours]);
-
-  const chooseSegment = (id: HealthSegmentId) => {
-    setSegmentId(id);
-    if (id === 'condominio') {
-      setWorkDays([1, 2, 3, 4, 5, 6]);
-      setOpenTime('08:00');
-      setCloseTime('22:00');
-      setHasBreak(true);
-      setBreakStart('14:00');
-      setBreakEnd('16:00');
-      setShifts(DEFAULT_CONDO_SHIFTS.map((shift) => ({ ...shift })));
-      setAddTemplates(true);
-    }
-  };
 
   useEffect(() => {
     const parts = splitPersonName(profile?.name);
@@ -418,32 +397,6 @@ export default function ClinicSettings() {
                 }
               />
             </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Ambiente</CardTitle>
-            <CardDescription>
-              Define os nomes do menu e o jeito de agendar. No condomínio, a agenda vira reserva do deck.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <SegmentPicker value={segmentId} onChange={chooseSegment} />
-            {isCondoSegment(segmentId) ? (
-              <div className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-                Deck com churrasqueira e piscina. {describeCondoRules({
-                  days: workDays,
-                  start: openTime,
-                  end: closeTime,
-                  breakStart: hasBreak ? breakStart : null,
-                  breakEnd: hasBreak ? breakEnd : null,
-                  shifts,
-                })}{' '}
-                O menu troca Profissionais e Alunos por Moradores. Ajuste os dias acima e os turnos abaixo; cada
-                condomínio pode ter horários diferentes.
-              </div>
-            ) : null}
           </CardContent>
         </Card>
 

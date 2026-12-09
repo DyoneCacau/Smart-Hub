@@ -59,3 +59,43 @@ export function useMyClinic() {
     updateClinic,
   };
 }
+
+export interface MyAccount {
+  id: string;
+  name: string;
+  segment: string | null;
+}
+
+export function useMyAccounts() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const { clinic } = useMyClinic();
+
+  const accountsQuery = useQuery({
+    queryKey: ['my-accounts', user?.id],
+    enabled: isSupabaseConfigured && !!user?.id,
+    queryFn: async () => {
+      const { data, error: rpcError } = await remoteDb.rpc('list_my_accounts');
+      if (rpcError) {
+        if (rpcError.code === 'PGRST202' || rpcError.code === '42883') return [] as MyAccount[];
+        throw rpcError;
+      }
+      return (Array.isArray(data) ? data : []) as MyAccount[];
+    },
+  });
+
+  const selectAccount = useCallback(
+    async (clinicId: string) => {
+      const { error: rpcError } = await remoteDb.rpc('select_my_account', { p_clinic_id: clinicId });
+      if (rpcError) throw rpcError;
+      await queryClient.invalidateQueries();
+    },
+    [queryClient],
+  );
+
+  return {
+    accounts: accountsQuery.data ?? [],
+    currentId: clinic?.id ?? null,
+    selectAccount,
+  };
+}

@@ -135,6 +135,43 @@ async function loadClient(db: SupabaseClient, clinicId: string) {
 // ---------------------------------------------------------------------------
 // Ações
 // ---------------------------------------------------------------------------
+async function userIdByEmail(db: SupabaseClient, email: string): Promise<string | null> {
+  const { data: profile } = await db.from('profiles').select('user_id').ilike('email', email).maybeSingle()
+  if (profile?.user_id) return String(profile.user_id)
+  for (let page = 1; page <= 10; page += 1) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 200 })
+    if (error || !data.users.length) return null
+    const found = data.users.find((user) => user.email?.toLowerCase() === email)
+    if (found) return found.id
+    if (data.users.length < 200) return null
+  }
+  return null
+}
+
+async function applyInviteTerms(
+  db: SupabaseClient,
+  clinicId: string,
+  userId: string,
+  phone: string,
+  trialDays: number,
+  monthlyPrice: number,
+  body: Json,
+) {
+  const patch: Json = {}
+  if (Number.isFinite(trialDays) && trialDays > 0) {
+    const due = new Date()
+    due.setDate(due.getDate() + Math.round(trialDays))
+    patch.trial_ends_at = due.toISOString().slice(0, 10)
+  }
+  if (Number.isFinite(monthlyPrice) && monthlyPrice >= 0 && body.monthly_price !== '' && body.monthly_price != null) {
+    patch.monthly_price = monthlyPrice
+  }
+  if (Object.keys(patch).length) {
+    await db.from('clinic_subscriptions').update(patch).eq('clinic_id', clinicId)
+  }
+  if (phone) await db.from('profiles').update({ phone }).eq('user_id', userId)
+}
+
 async function inviteClient(req: Request, db: SupabaseClient, body: Json) {
   const email = str(body, 'email').toLowerCase()
   const name = str(body, 'name')
@@ -153,6 +190,7 @@ async function inviteClient(req: Request, db: SupabaseClient, body: Json) {
     'fonoaudiologia',
     'estetica',
     'academia',
+    'condominio',
   ])
   const trialDays = Number(body.trial_days)
   const monthlyPrice = Number(body.monthly_price)
@@ -160,18 +198,57 @@ async function inviteClient(req: Request, db: SupabaseClient, body: Json) {
   if (!name) throw new HttpError(400, 'Informe o nome do responsável.')
 
   const redirectTo = appUrl(req) ? `${appUrl(req)}/definir-senha` : undefined
+  const chosenSegment = segments.has(segment) ? segment : 'multidisciplinar'
   const { data, error } = await db.auth.admin.generateLink({
     type: 'invite',
     email,
     options: { data: { name }, redirectTo },
   })
-  if (error || !data.user) {
+
+  let userId = data?.user?.id ?? null
+  let actionLink = data?.properties?.action_link ?? null
+
+  if (error || !userId) {
     const already = /already|registered|exists/i.test(error?.message ?? '')
-    throw new HttpError(already ? 409 : 400, already ? 'Este e-mail já tem uma conta.' : error?.message ?? 'Falha ao convidar.')
+    if (!already) throw new HttpError(400, error?.message ?? 'Falha ao convidar.')
+    userId = await userIdByEmail(db, email)
+    if (!userId) throw new HttpError(409, 'Este e-mail já tem uma conta, mas não foi possível localizá-la.')
+    const { data: sameSegment } = await db
+      .from('clinics')
+      .select('id')
+      .eq('owner_id', userId)
+      .eq('segment', chosenSegment)
+      .limit(1)
+    if (sameSegment?.length) {
+      throw new HttpError(409, 'Este e-mail já tem uma conta neste segmento. Escolha outro segmento.')
+    }
+    const { data: created, error: insertError } = await db
+      .from('clinics')
+      .insert({ owner_id: userId, name: clinicName || '', segment: chosenSegment })
+      .select('id')
+      .single()
+    if (insertError || !created) {
+      const message = insertError?.message ?? 'Não foi possível criar a outra conta.'
+      throw new HttpError(
+        500,
+        /owner_id|unique|duplicate/i.test(message)
+          ? 'Rode a atualização 21 no SQL Editor para permitir mais de uma conta no mesmo e-mail.'
+          : message,
+      )
+    }
+    const recovery = await db.auth.admin.generateLink({ type: 'magiclink', email, options: { redirectTo } })
+    actionLink = recovery.data?.properties?.action_link ?? null
+    await applyInviteTerms(db, created.id, userId, phone, trialDays, monthlyPrice, body)
+    return {
+      ok: true,
+      clinic_id: created.id,
+      user_id: userId,
+      action_link: actionLink,
+      existing_account: true,
+    }
   }
 
-  const userId = data.user.id
-  const { data: clinic } = await db.from('clinics').select('id').eq('owner_id', userId).maybeSingle()
+  const { data: clinic } = await db.from('clinics').select('id').eq('owner_id', userId).order('created_at').limit(1).maybeSingle()
   if (!clinic) throw new HttpError(500, 'Conta criada, mas a clínica não foi provisionada. Rode a ATUALIZAÇÃO 03.')
 
   const clinicPatch: Json = {}
@@ -180,22 +257,9 @@ async function inviteClient(req: Request, db: SupabaseClient, body: Json) {
   if (Object.keys(clinicPatch).length) {
     await db.from('clinics').update(clinicPatch).eq('id', clinic.id)
   }
-  if (phone) await db.from('profiles').update({ phone }).eq('user_id', userId)
+  await applyInviteTerms(db, clinic.id, userId, phone, trialDays, monthlyPrice, body)
 
-  const patch: Json = {}
-  if (Number.isFinite(trialDays) && trialDays > 0) {
-    const d = new Date()
-    d.setDate(d.getDate() + Math.round(trialDays))
-    patch.trial_ends_at = d.toISOString().slice(0, 10)
-  }
-  if (Number.isFinite(monthlyPrice) && monthlyPrice >= 0 && body.monthly_price !== '' && body.monthly_price != null) {
-    patch.monthly_price = monthlyPrice
-  }
-  if (Object.keys(patch).length) {
-    await db.from('clinic_subscriptions').update(patch).eq('clinic_id', clinic.id)
-  }
-
-  return { ok: true, clinic_id: clinic.id, user_id: userId, action_link: data.properties?.action_link ?? null }
+  return { ok: true, clinic_id: clinic.id, user_id: userId, action_link: actionLink, existing_account: false }
 }
 
 async function accessLink(req: Request, db: SupabaseClient, body: Json) {

@@ -15,6 +15,7 @@ import { DEFAULT_SEGMENT_ID, type HealthSegmentId } from '@/lib/healthSegments';
 interface InviteResult {
   clinic_id: string;
   action_link: string | null;
+  existing_account?: boolean;
 }
 
 interface NewClientDialogProps {
@@ -24,7 +25,7 @@ interface NewClientDialogProps {
   onCreated: () => void;
 }
 
-const EMPTY = { name: '', email: '', phone: '', clinicName: '' };
+const EMPTY = { firstName: '', lastName: '', email: '', phone: '', clinicName: '' };
 
 export function NewClientDialog({ open, onOpenChange, settings, onCreated }: NewClientDialogProps) {
   const [form, setForm] = useState(EMPTY);
@@ -56,7 +57,7 @@ export function NewClientDialog({ open, onOpenChange, settings, onCreated }: New
     setBusy(true);
     try {
       const data = await invokeSuperadmin<InviteResult>('invite_client', {
-        name: form.name,
+        name: [form.firstName.trim(), form.lastName.trim()].filter(Boolean).join(' '),
         email: form.email,
         phone: form.phone,
         clinic_name: form.clinicName,
@@ -74,7 +75,7 @@ export function NewClientDialog({ open, onOpenChange, settings, onCreated }: New
     }
   };
 
-  const firstName = form.name.trim().split(/\s+/)[0] ?? '';
+  const firstName = form.firstName.trim();
   const whatsapp =
     result?.action_link &&
     supportWhatsAppLink(
@@ -93,8 +94,17 @@ export function NewClientDialog({ open, onOpenChange, settings, onCreated }: New
                 Cliente criado
               </DialogTitle>
               <DialogDescription>
-                Envie o link abaixo para <strong>{form.email}</strong>. Ao abrir, o cliente cria a própria senha e já
-                entra no painel. O teste grátis de {effectiveTrial} dias já está contando.
+                {result.existing_account ? (
+                  <>
+                    <strong>{form.email}</strong> já tinha senha. A nova conta, de outro segmento, usa o mesmo login. A
+                    pessoa entra e escolhe a conta no menu. O teste grátis de {effectiveTrial} dias já está contando.
+                  </>
+                ) : (
+                  <>
+                    Envie o link abaixo para <strong>{form.email}</strong>. Ao abrir, o cliente cria a própria senha e já
+                    entra no painel. O teste grátis de {effectiveTrial} dias já está contando.
+                  </>
+                )}
               </DialogDescription>
             </DialogHeader>
             {result.action_link ? (
@@ -135,13 +145,25 @@ export function NewClientDialog({ open, onOpenChange, settings, onCreated }: New
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="nc-name">Responsável *</Label>
+                <Label htmlFor="nc-first-name">Nome do responsável *</Label>
                 <Input
-                  id="nc-name"
+                  id="nc-first-name"
                   required
-                  maxLength={120}
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  maxLength={60}
+                  autoComplete="given-name"
+                  value={form.firstName}
+                  onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="nc-last-name">Sobrenome *</Label>
+                <Input
+                  id="nc-last-name"
+                  required
+                  maxLength={60}
+                  autoComplete="family-name"
+                  value={form.lastName}
+                  onChange={(e) => setForm({ ...form, lastName: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
@@ -163,11 +185,14 @@ export function NewClientDialog({ open, onOpenChange, settings, onCreated }: New
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
+                <p className="text-xs text-muted-foreground">
+                  O mesmo e-mail pode ter outra conta, desde que o segmento seja diferente. A senha continua a mesma.
+                </p>
               </div>
               <div className="space-y-2 sm:col-span-2">
-                <Label>Tipo de atendimento</Label>
+                <Label>Segmento do cliente</Label>
                 <p className="text-xs text-muted-foreground">
-                  Define as telas, os serviços sugeridos e se a clínica cobra aluguel de sala.
+                  Só o superadmin escolhe isso, na criação da conta. Define as telas e o jeito de agendar.
                 </p>
                 <SegmentPicker value={segment} onChange={setSegment} />
               </div>

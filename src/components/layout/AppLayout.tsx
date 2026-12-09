@@ -13,6 +13,9 @@ import {
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useMyAccounts } from '@/hooks/useMyClinic';
+import { getHealthSegment } from '@/lib/healthSegments';
 import { AccessNotice } from '@/components/layout/AccessNotice';
 import { useAccessStatus } from '@/hooks/useAccessStatus';
 import { useAuth } from '@/hooks/useAuth';
@@ -41,6 +44,37 @@ function AccountFooter() {
         <LogOut className="h-4 w-4 shrink-0" />
         Sair
       </button>
+    </div>
+  );
+}
+
+function AccountSwitcher() {
+  const { accounts, currentId, selectAccount } = useMyAccounts();
+  if (accounts.length < 2 || !currentId) return null;
+
+  return (
+    <div className="px-3 pb-3">
+      <Select
+        value={currentId}
+        onValueChange={(clinicId) => {
+          selectAccount(clinicId).catch(() => toast.error('Não foi possível trocar de conta.'));
+        }}
+      >
+        <SelectTrigger aria-label="Conta ativa">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {accounts.map((account) => {
+            const segmentLabel = getHealthSegment(account.segment).label;
+            const name = account.name?.trim() || segmentLabel;
+            return (
+              <SelectItem key={account.id} value={account.id}>
+                {name} · {segmentLabel}
+              </SelectItem>
+            );
+          })}
+        </SelectContent>
+      </Select>
     </div>
   );
 }
@@ -75,6 +109,7 @@ function Sidebar() {
           <span className="block truncate text-xs text-muted-foreground">{establishmentName ?? segment.label}</span>
         </div>
       </div>
+      <AccountSwitcher />
       <nav className="overflow-x-auto px-3 py-2 sm:overflow-visible sm:py-0">
         <ul className="flex min-w-max gap-1 sm:min-w-0 sm:flex-col">
           {mainNav.map(({ label, path, icon: Icon }) => {
