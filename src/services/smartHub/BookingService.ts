@@ -32,7 +32,24 @@ export interface BookingSlot {
   date: string;
   start_time: string;
   end_time: string;
+  label?: string;
 }
+
+export interface BookingSpaceUse {
+  deck: boolean;
+  grill: boolean;
+  pool: boolean;
+}
+
+export interface BookingShiftOption {
+  id: string;
+  label: string;
+  start: string;
+  end: string;
+}
+
+/** A reserva do deck não escolhe profissional. O servidor ignora este id. */
+export const CONDO_BOOKING_PLACEHOLDER_PROFESSIONAL = '00000000-0000-0000-0000-000000000000';
 
 export interface BookingCatalogProfessional {
   id: string;
@@ -44,11 +61,14 @@ export interface BookingCatalogProcedure {
   name: string;
   duration_minutes: number;
   professionals: BookingCatalogProfessional[];
+  areas?: BookingSpaceUse;
 }
 
 export interface BookingCatalogResult {
   ok: boolean;
   booking_enabled?: boolean;
+  booking_mode?: 'condo';
+  shifts?: BookingShiftOption[];
   procedures?: BookingCatalogProcedure[];
   /** @deprecated Preferir procedure.professionals no contrato atual. */
   professionals?: BookingCatalogProfessional[];
@@ -80,6 +100,8 @@ export interface BookingConfirmInput {
   idempotency_key: string;
   privacy_accepted: boolean;
   notes?: string;
+  space_use?: BookingSpaceUse;
+  guest_count?: number;
   patient: {
     name: string;
     phone: string;
@@ -256,6 +278,8 @@ export function buildConfirmPayload(input: BookingConfirmInput): Record<string, 
     idempotency_key: input.idempotency_key,
     privacy_accepted: input.privacy_accepted === true,
     notes: input.notes?.trim() || undefined,
+    space_use: input.space_use,
+    guest_count: input.guest_count,
     patient: {
       name: input.patient.name.trim(),
       phone: digitsOnlyPhone(input.patient.phone) || input.patient.phone.trim(),
@@ -285,11 +309,19 @@ function normalizeCatalogProcedures(raw: unknown): BookingCatalogProcedure[] {
             }))
             .filter((p) => p.id && p.name)
         : [];
+      const areas = isRecord(item.areas)
+        ? {
+            deck: item.areas.deck === true,
+            grill: item.areas.grill === true,
+            pool: item.areas.pool === true,
+          }
+        : undefined;
       return {
         id,
         name,
         duration_minutes: Number.isFinite(duration) ? duration : 30,
         professionals,
+        ...(areas ? { areas } : {}),
       };
     })
     .filter((p): p is BookingCatalogProcedure => p !== null);
@@ -304,9 +336,19 @@ export const BookingService = {
     if (!isSupabaseConfigured) return withPublicMessage(await localBooking.getCatalog(slug));
     const payload = await callBookingRpc('smart_hub_booking_catalog', { p_slug: slug });
     if (isBookingFailure(payload)) return payload;
+    const shifts = Array.isArray(payload.shifts)
+      ? payload.shifts.filter(isRecord).map((shift) => ({
+          id: typeof shift.id === 'string' ? shift.id : '',
+          label: typeof shift.label === 'string' ? shift.label : '',
+          start: typeof shift.start === 'string' ? shift.start : '',
+          end: typeof shift.end === 'string' ? shift.end : '',
+        })).filter((shift) => shift.start && shift.end)
+      : undefined;
     return {
       ok: true,
       booking_enabled: payload.booking_enabled !== false,
+      booking_mode: payload.booking_mode === 'condo' ? 'condo' : undefined,
+      shifts,
       procedures: normalizeCatalogProcedures(payload.procedures),
     };
   },

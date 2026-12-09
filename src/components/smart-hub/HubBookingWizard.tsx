@@ -28,6 +28,7 @@ import {
   BOOKING_MAX_WINDOW_DAYS,
   BOOKING_PUBLIC_ERROR_MESSAGES,
   BookingService,
+  CONDO_BOOKING_PLACEHOLDER_PROFESSIONAL,
   addDaysYmd,
   createIdempotencyKey,
   digitsOnlyPhone,
@@ -44,8 +45,11 @@ import type { SmartHub, SmartHubButton } from '@/types/smartHub';
 import type {
   BookingCatalogProcedure,
   BookingCatalogProfessional,
+  BookingShiftOption,
   BookingSlot,
+  BookingSpaceUse,
 } from '@/services/smartHub/BookingService';
+import { CONDO_AREA_FIELDS, condoSpaceLabel } from '@/lib/condoBooking';
 import { bookingChargeAmount, buildRoomHourSlots, formatMoney, groupConsecutiveHours } from '@/lib/roomRental';
 import { normalizeStaffCode } from '@/lib/staffPass';
 import { pixCopiaECola } from '@/lib/pixBrCode';
@@ -63,6 +67,19 @@ type WizardStep =
 
 const FLOW_STEPS: WizardStep[] = ['procedure', 'professional', 'slots', 'patient', 'review'];
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const ALL_SPACE_USE: BookingSpaceUse = { deck: true, grill: true, pool: true };
+
+function spaceUseFromProcedure(item: BookingCatalogProcedure | null): BookingSpaceUse {
+  if (!item?.areas) return { ...ALL_SPACE_USE };
+  const allowed = item.areas;
+  const next = {
+    deck: allowed.deck,
+    grill: allowed.grill,
+    pool: allowed.pool,
+  };
+  if (!next.deck && !next.grill && !next.pool) return { ...ALL_SPACE_USE };
+  return next;
+}
 
 function formatBirthDate(ymd: string): string {
   const [y, m, d] = ymd.split('-');
@@ -127,6 +144,10 @@ export function HubBookingWizard({
   }, [configuredRooms]);
 
   const [step, setStep] = useState<WizardStep>(bookingOn ? 'procedure' : 'disabled');
+  const [bookingMode, setBookingMode] = useState<'standard' | 'condo'>('standard');
+  const [condoShifts, setCondoShifts] = useState<BookingShiftOption[]>([]);
+  const [spaceUse, setSpaceUse] = useState<BookingSpaceUse>({ ...ALL_SPACE_USE });
+  const [guestCount, setGuestCount] = useState('1');
   const [procedures, setProcedures] = useState<BookingCatalogProcedure[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -174,6 +195,7 @@ export function HubBookingWizard({
     return addDaysYmd(today, BOOKING_MAX_WINDOW_DAYS - BOOKING_INITIAL_WINDOW_DAYS);
   }, []);
 
+  const condoMode = bookingMode === 'condo';
   const roomQuote = useMemo(() => {
     if (!roomMode) return 0;
     const room = (hub.visual_config?.booking_rooms || []).find((item) => item.id === selectedRoom?.id);
@@ -242,6 +264,10 @@ export function HubBookingWizard({
 
   const resetFlow = useCallback(() => {
     setStep(bookingOn ? (roomMode ? 'professional' : 'procedure') : 'disabled');
+    setBookingMode('standard');
+    setCondoShifts([]);
+    setSpaceUse({ ...ALL_SPACE_USE });
+    setGuestCount('1');
     setProcedures([]);
     setCatalogLoading(false);
     setCatalogError(null);
@@ -306,6 +332,18 @@ export function HubBookingWizard({
       }
       const list = result.procedures || [];
       setProcedures(list);
+      if (result.booking_mode === 'condo') {
+        setBookingMode('condo');
+        setCondoShifts(result.shifts || []);
+        if (list.length === 1) {
+          setProcedure(list[0]);
+          setSpaceUse(spaceUseFromProcedure(list[0]));
+          setStep('slots');
+        } else {
+          setStep('procedure');
+        }
+        return;
+      }
       if (roomMode && list.length === 1) {
         setProcedure(list[0]);
         setStep((current) => (current === 'procedure' ? 'professional' : current));
@@ -385,6 +423,10 @@ export function HubBookingWizard({
 
   useEffect(() => {
     if (!open || step !== 'slots' || !procedure) return;
+    if (condoMode) {
+      void loadAvailability(procedure.id, CONDO_BOOKING_PLACEHOLDER_PROFESSIONAL, windowFrom, windowTo);
+      return;
+    }
     if (roomMode) {
       if (!selectedRoom) return;
       void loadRoomAvailability(selectedRoom.id, windowFrom, windowTo);
@@ -398,6 +440,7 @@ export function HubBookingWizard({
     procedure,
     professional,
     selectedRoom,
+    condoMode,
     roomMode,
     windowFrom,
     windowTo,
@@ -428,7 +471,7 @@ export function HubBookingWizard({
     }
     if (step === 'slots') {
       clearAvailability();
-      setStep('professional');
+      setStep(condoMode && procedures.length > 1 ? 'procedure' : condoMode ? 'slots' : 'professional');
       return;
     }
     if (step === 'patient') {
@@ -449,7 +492,8 @@ export function HubBookingWizard({
     trackBooking(hub.id, button?.id, 'procedure_selected', {
       procedure_name: item.name,
     });
-    setStep('professional');
+    setSpaceUse(spaceUseFromProcedure(item));
+    setStep(condoMode ? 'slots' : 'professional');
   };
 
   const selectProfessional = (item: BookingCatalogProfessional) => {
@@ -537,7 +581,17 @@ export function HubBookingWizard({
         return false;
       }
     }
-    if (!roomMode) {
+    if (condoMode) {
+      const people = Number(guestCount);
+      if (!spaceUse.deck && !spaceUse.grill && !spaceUse.pool) {
+        setFieldError('Marque o que vai usar: deck, churrasqueira ou piscina.');
+        return false;
+      }
+      if (!Number.isInteger(people) || people < 1 || people > 300) {
+        setFieldError('Informe a quantidade de pessoas.');
+        return false;
+      }
+    } else if (!roomMode) {
       if (!isValidCPF(cpf)) {
         setFieldError('Informe um CPF válido.');
         return false;
@@ -627,6 +681,53 @@ export function HubBookingWizard({
       setStep('done');
       return;
     }
+    if (condoMode) {
+      if (!procedure || !selectedSlot) return;
+      if (!privacyAccepted) {
+        setConfirmError(BOOKING_PUBLIC_ERROR_MESSAGES.privacy_required);
+        return;
+      }
+      if (!idempotencyRef.current) idempotencyRef.current = createIdempotencyKey();
+      setSubmitting(true);
+      setConfirmError(null);
+      const result = await BookingService.confirm({
+        slug: hub.slug,
+        procedure_id: procedure.id,
+        professional_id: CONDO_BOOKING_PLACEHOLDER_PROFESSIONAL,
+        date: selectedSlot.date,
+        start_time: selectedSlot.start_time,
+        idempotency_key: idempotencyRef.current,
+        privacy_accepted: true,
+        notes: notes.trim() || undefined,
+        space_use: spaceUse,
+        guest_count: Number(guestCount),
+        patient: {
+          name: name.trim(),
+          phone: digitsOnlyPhone(phone),
+        },
+      });
+      setSubmitting(false);
+      if (!result.ok) {
+        trackBooking(hub.id, button?.id, 'booking_failed', { code: result.code });
+        if (result.code === 'booking_disabled') {
+          setStep('disabled');
+          return;
+        }
+        if (result.code === 'slot_taken') {
+          setConfirmError(BOOKING_PUBLIC_ERROR_MESSAGES.slot_taken);
+          setSelectedSlot(null);
+          idempotencyRef.current = null;
+          setStep('slots');
+          void loadAvailability(procedure.id, CONDO_BOOKING_PLACEHOLDER_PROFESSIONAL, windowFrom, windowTo);
+          return;
+        }
+        setConfirmError(result.error || BOOKING_PUBLIC_ERROR_MESSAGES.server_error);
+        return;
+      }
+      trackBooking(hub.id, button?.id, 'booking_confirmed');
+      setStep('done');
+      return;
+    }
     if (!procedure || !professional || !selectedSlot) return;
     if (!privacyAccepted) {
       setConfirmError(BOOKING_PUBLIC_ERROR_MESSAGES.privacy_required);
@@ -682,21 +783,28 @@ export function HubBookingWizard({
   };
 
   const stepTitle: Record<WizardStep, string> = {
-    procedure: 'Escolha o procedimento',
+    procedure: condoMode ? 'Escolha o espaço' : 'Escolha o procedimento',
     professional: roomMode ? (roomUnits.length > 1 ? 'Escolha a unidade e a sala' : 'Escolha a sala') : 'Escolha o profissional',
-    slots: roomMode ? 'Escolha os horários' : 'Escolha data e horário',
-    patient: roomMode ? 'Quem está reservando' : 'Dados do paciente',
+    slots: condoMode ? 'Escolha a data e o turno' : roomMode ? 'Escolha os horários' : 'Escolha data e horário',
+    patient: condoMode ? 'Dados da reserva' : roomMode ? 'Quem está reservando' : 'Dados do paciente',
     review: 'Revise e confirme',
     done: 'Agendamento confirmado',
     disabled: 'Agendamento indisponível',
   };
 
   const roomFirst = roomMode && procedures.length <= 1;
-  const flowSteps = roomFirst ? FLOW_STEPS.filter((item) => item !== 'procedure') : FLOW_STEPS;
+  const condoSingle = condoMode && procedures.length <= 1;
+  const flowSteps: WizardStep[] = condoMode
+    ? condoSingle
+      ? ['slots', 'patient', 'review']
+      : ['procedure', 'slots', 'patient', 'review']
+    : roomFirst
+      ? FLOW_STEPS.filter((item) => item !== 'procedure')
+      : FLOW_STEPS;
 
   const canGoBack =
     (step === 'professional' && !roomFirst) ||
-    step === 'slots' ||
+    (step === 'slots' && !condoSingle) ||
     step === 'patient' ||
     step === 'review';
 
@@ -763,7 +871,7 @@ export function HubBookingWizard({
               <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
               {procedure.name}
             </span>
-            {(roomMode ? selectedRoom : professional) && stepIndex > 1 ? (
+            {!condoMode && (roomMode ? selectedRoom : professional) && stepIndex > 1 ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1">
                 {roomMode ? (
                   <DoorOpen className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
@@ -773,7 +881,7 @@ export function HubBookingWizard({
                 {roomMode ? selectedRoom?.name : professional?.name}
               </span>
             ) : null}
-            {(roomMode ? selectedSlots.length > 0 : selectedSlot) && stepIndex > 2 ? (
+            {(roomMode ? selectedSlots.length > 0 : selectedSlot) && (step === 'patient' || step === 'review') ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1">
                 <CalendarDays className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
                 {roomMode
@@ -825,7 +933,9 @@ export function HubBookingWizard({
                   >
                     <span className="font-medium text-foreground">{item.name}</span>
                     <span className="text-sm text-muted-foreground">
-                      Duração: {item.duration_minutes} min
+                      {condoMode
+                        ? condoSpaceLabel(item.areas ?? ALL_SPACE_USE)
+                        : `Duração: ${item.duration_minutes} min`}
                     </span>
                   </button>
                 ))}
@@ -1002,7 +1112,10 @@ export function HubBookingWizard({
                         </p>
                       ) : null}
                     <div
-                      className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+                      className={cn(
+                        'grid gap-2',
+                        condoMode ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-3',
+                      )}
                       role="list"
                       aria-label={`Horários em ${formatBookingDateLabel(selectedDate)}`}
                     >
@@ -1027,7 +1140,9 @@ export function HubBookingWizard({
                             )}
                             onClick={() => (roomMode ? toggleRoomHour(slot) : selectSlot(slot))}
                           >
-                            {slot.start_time}
+                            {condoMode
+                              ? `${slot.label || 'Turno'} · ${formatBookingTimeRange(slot.start_time, slot.end_time)}`
+                              : slot.start_time}
                           </button>
                         );
                       })}
@@ -1068,10 +1183,49 @@ export function HubBookingWizard({
               }}
             >
               <p className="text-sm text-muted-foreground">
-                {roomMode
-                  ? 'Se for funcionário, marque a opção e informe o CPF ou a matrícula. O nome aparece quando o cadastro for encontrado.'
-                  : 'Preencha para concluir o agendamento e o seu cadastro na clínica.'}
+                {condoMode
+                  ? 'Marque o que vai usar e informe quantas pessoas vão.'
+                  : roomMode
+                    ? 'Se for funcionário, marque a opção e informe o CPF ou a matrícula. O nome aparece quando o cadastro for encontrado.'
+                    : 'Preencha para concluir o agendamento e o seu cadastro na clínica.'}
               </p>
+              {condoMode ? (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label>O que vai usar</Label>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      {CONDO_AREA_FIELDS.filter((field) => (procedure?.areas ?? ALL_SPACE_USE)[field.key]).map((field) => (
+                        <label
+                          key={field.key}
+                          className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
+                        >
+                          {field.label}
+                          <Checkbox
+                            checked={spaceUse[field.key]}
+                            onCheckedChange={(checked) =>
+                              setSpaceUse((current) => ({ ...current, [field.key]: checked === true }))
+                            }
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="booking-guests">Quantidade de pessoas</Label>
+                    <Input
+                      id="booking-guests"
+                      type="number"
+                      min={1}
+                      max={300}
+                      inputMode="numeric"
+                      value={guestCount}
+                      onChange={(event) => setGuestCount(event.target.value)}
+                      className="h-11"
+                      required
+                    />
+                  </div>
+                </div>
+              ) : null}
               {roomMode ? (
                 <div className="space-y-3 rounded-xl border p-4">
                   <label className="flex items-center gap-2 text-sm font-medium">
@@ -1108,7 +1262,7 @@ export function HubBookingWizard({
               ) : null}
               <div className="space-y-2">
                 <Label htmlFor="booking-name">
-                  {roomMode ? 'Nome e sobrenome' : 'Nome completo'}
+                  {condoMode ? 'Seu nome' : roomMode ? 'Nome e sobrenome' : 'Nome completo'}
                 </Label>
                 <Input
                   id="booking-name"
@@ -1122,6 +1276,36 @@ export function HubBookingWizard({
                   required
                 />
               </div>
+              {condoMode ? (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="booking-phone">Telefone</Label>
+                    <Input
+                      id="booking-phone"
+                      name="tel"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      placeholder="(11) 99999-9999"
+                      value={phone}
+                      onChange={(e) => setPhone(formatPhoneMaskBr(e.target.value))}
+                      className="h-11"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="booking-notes">Observações (opcional)</Label>
+                    <Textarea
+                      id="booking-notes"
+                      name="notes"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      rows={3}
+                      placeholder="Ex.: aniversário, precisa de mesas extras"
+                    />
+                  </div>
+                </>
+              ) : null}
               {roomMode ? (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2 sm:col-span-2">
@@ -1196,7 +1380,7 @@ export function HubBookingWizard({
                   ) : null}
                 </div>
               ) : null}
-              {!roomMode ? (
+              {!roomMode && !condoMode ? (
               <>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -1319,7 +1503,7 @@ export function HubBookingWizard({
                 className="h-12 w-full"
                 disabled={roomMode && isStaff && (staffChecking || !staffExempt)}
               >
-                {roomMode ? 'Revisar reserva' : 'Revisar agendamento'}
+                {condoMode || roomMode ? 'Revisar reserva' : 'Revisar agendamento'}
               </Button>
             </form>
           ) : null}
@@ -1333,10 +1517,23 @@ export function HubBookingWizard({
                     <dt className="text-muted-foreground">Procedimento</dt>
                     <dd className="font-medium">{procedure?.name}</dd>
                   </div>
-                  <div>
-                    <dt className="text-muted-foreground">{roomMode ? 'Sala' : 'Profissional'}</dt>
-                    <dd className="font-medium">{roomMode ? selectedRoom?.name : professional?.name}</dd>
-                  </div>
+                  {condoMode ? (
+                    <>
+                      <div>
+                        <dt className="text-muted-foreground">Uso</dt>
+                        <dd className="font-medium">{condoSpaceLabel(spaceUse)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Pessoas</dt>
+                        <dd className="font-medium">{guestCount}</dd>
+                      </div>
+                    </>
+                  ) : (
+                    <div>
+                      <dt className="text-muted-foreground">{roomMode ? 'Sala' : 'Profissional'}</dt>
+                      <dd className="font-medium">{roomMode ? selectedRoom?.name : professional?.name}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt className="text-muted-foreground">Data</dt>
                     <dd className="font-medium first-letter:uppercase">
@@ -1368,7 +1565,7 @@ export function HubBookingWizard({
                 </dl>
               </section>
               <section className="space-y-3 rounded-xl border p-4">
-                <h3 className="text-sm font-semibold">{roomMode ? 'Profissional' : 'Paciente'}</h3>
+                <h3 className="text-sm font-semibold">{condoMode ? 'Morador' : roomMode ? 'Profissional' : 'Paciente'}</h3>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                   <div className="col-span-2">
                     <dt className="text-muted-foreground">Nome</dt>
@@ -1378,7 +1575,7 @@ export function HubBookingWizard({
                     <dt className="text-muted-foreground">Telefone</dt>
                     <dd className="font-medium">{phone}</dd>
                   </div>
-                  {roomMode ? (
+                  {condoMode ? null : roomMode ? (
                     <>
                       <div>
                         <dt className="text-muted-foreground">Profissão</dt>
@@ -1477,10 +1674,23 @@ export function HubBookingWizard({
                   <dt className="text-muted-foreground">Procedimento</dt>
                   <dd className="font-medium">{procedure?.name}</dd>
                 </div>
-                <div>
-                  <dt className="text-muted-foreground">{roomMode ? 'Sala' : 'Profissional'}</dt>
-                  <dd className="font-medium">{roomMode ? selectedRoom?.name : professional?.name}</dd>
-                </div>
+                {condoMode ? (
+                  <>
+                    <div>
+                      <dt className="text-muted-foreground">Uso</dt>
+                      <dd className="font-medium">{condoSpaceLabel(spaceUse)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Pessoas</dt>
+                      <dd className="font-medium">{guestCount}</dd>
+                    </div>
+                  </>
+                ) : (
+                  <div>
+                    <dt className="text-muted-foreground">{roomMode ? 'Sala' : 'Profissional'}</dt>
+                    <dd className="font-medium">{roomMode ? selectedRoom?.name : professional?.name}</dd>
+                  </div>
+                )}
                 <div>
                   <dt className="text-muted-foreground">Data</dt>
                   <dd className="font-medium first-letter:uppercase">
@@ -1504,7 +1714,7 @@ export function HubBookingWizard({
                   </dd>
                 </div>
                 <div className="col-span-2">
-                  <dt className="text-muted-foreground">{roomMode ? 'Academia' : 'Clínica'}</dt>
+                  <dt className="text-muted-foreground">{condoMode ? 'Condomínio' : roomMode ? 'Academia' : 'Clínica'}</dt>
                   <dd className="font-medium">{hub.title}</dd>
                 </div>
                 {chargeText ? (
