@@ -65,9 +65,9 @@ BEGIN
   FROM public.profiles
   WHERE user_id = v_uid;
 
-  IF v_active IS NOT NULL AND (
-    EXISTS (SELECT 1 FROM public.clinics WHERE id = v_active AND owner_id = v_uid)
-    OR EXISTS (SELECT 1 FROM public.clinic_members WHERE clinic_id = v_active AND user_id = v_uid)
+  -- Só o dono da conta escolhe o ambiente. Funcionário fica na clínica em que foi incluído.
+  IF v_active IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.clinics WHERE id = v_active AND owner_id = v_uid
   ) THEN
     RETURN v_active;
   END IF;
@@ -114,13 +114,7 @@ BEGIN
     )
     FROM public.clinics c
     WHERE c.is_active
-      AND (
-        c.owner_id = v_uid
-        OR EXISTS (
-          SELECT 1 FROM public.clinic_members m
-          WHERE m.clinic_id = c.id AND m.user_id = v_uid
-        )
-      )
+      AND c.owner_id = v_uid
   ), '[]'::jsonb);
 END;
 $$;
@@ -140,17 +134,9 @@ BEGIN
 
   IF NOT EXISTS (
     SELECT 1 FROM public.clinics c
-    WHERE c.id = p_clinic_id
-      AND c.is_active
-      AND (
-        c.owner_id = v_uid
-        OR EXISTS (
-          SELECT 1 FROM public.clinic_members m
-          WHERE m.clinic_id = c.id AND m.user_id = v_uid
-        )
-      )
+    WHERE c.id = p_clinic_id AND c.is_active AND c.owner_id = v_uid
   ) THEN
-    RAISE EXCEPTION 'Conta não encontrada.' USING ERRCODE = 'P0002';
+    RAISE EXCEPTION 'Só o administrador da conta pode trocar de ambiente.' USING ERRCODE = '42501';
   END IF;
 
   UPDATE public.profiles

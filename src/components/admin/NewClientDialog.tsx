@@ -186,7 +186,8 @@ export function NewClientDialog({ open, onOpenChange, settings, onCreated }: New
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
                 <p className="text-xs text-muted-foreground">
-                  O mesmo e-mail pode ter outra conta, desde que o segmento seja diferente. A senha continua a mesma.
+                  O mesmo e-mail do administrador pode abrir outra conta em outro segmento, como academia e condomínio.
+                  A senha continua a mesma. Só esse administrador troca de ambiente; funcionário e morador não.
                 </p>
               </div>
               <div className="space-y-2 sm:col-span-2">
