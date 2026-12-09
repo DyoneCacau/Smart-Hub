@@ -25,14 +25,25 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.condo_booking_days(p_hours JSONB)
 RETURNS INT[]
-LANGUAGE sql
+LANGUAGE plpgsql
 IMMUTABLE
 AS $$
-  SELECT CASE
-    WHEN jsonb_typeof(p_hours->'days') = 'array' AND jsonb_array_length(p_hours->'days') > 0
-      THEN ARRAY(SELECT (jsonb_array_elements_text(p_hours->'days'))::int)
-    ELSE ARRAY[1, 2, 3, 4, 5, 6]
-  END;
+BEGIN
+  -- Sem turnos salvos, a clínica ainda traz segunda a sexta. O deck abre de segunda a sábado.
+  IF p_hours IS NULL
+     OR jsonb_typeof(p_hours->'shifts') IS DISTINCT FROM 'array'
+     OR jsonb_array_length(COALESCE(p_hours->'shifts', '[]'::jsonb)) = 0 THEN
+    IF p_hours IS NULL
+       OR p_hours->'days' = '[1,2,3,4,5]'::jsonb
+       OR jsonb_typeof(p_hours->'days') IS DISTINCT FROM 'array' THEN
+      RETURN ARRAY[1, 2, 3, 4, 5, 6];
+    END IF;
+  END IF;
+  IF jsonb_typeof(p_hours->'days') = 'array' AND jsonb_array_length(p_hours->'days') > 0 THEN
+    RETURN ARRAY(SELECT (jsonb_array_elements_text(p_hours->'days'))::int);
+  END IF;
+  RETURN ARRAY[1, 2, 3, 4, 5, 6];
+END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.condo_space_areas(p_description TEXT)

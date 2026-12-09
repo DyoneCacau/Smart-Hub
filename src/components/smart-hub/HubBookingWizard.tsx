@@ -148,6 +148,9 @@ export function HubBookingWizard({
   const [condoShifts, setCondoShifts] = useState<BookingShiftOption[]>([]);
   const [spaceUse, setSpaceUse] = useState<BookingSpaceUse>({ ...ALL_SPACE_USE });
   const [guestCount, setGuestCount] = useState('1');
+  const [block, setBlock] = useState('');
+  const [apartment, setApartment] = useState('');
+  const [intercom, setIntercom] = useState('');
   const [procedures, setProcedures] = useState<BookingCatalogProcedure[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -268,6 +271,9 @@ export function HubBookingWizard({
     setCondoShifts([]);
     setSpaceUse({ ...ALL_SPACE_USE });
     setGuestCount('1');
+    setBlock('');
+    setApartment('');
+    setIntercom('');
     setProcedures([]);
     setCatalogLoading(false);
     setCatalogError(null);
@@ -424,7 +430,8 @@ export function HubBookingWizard({
   useEffect(() => {
     if (!open || step !== 'slots' || !procedure) return;
     if (condoMode) {
-      void loadAvailability(procedure.id, CONDO_BOOKING_PLACEHOLDER_PROFESSIONAL, windowFrom, windowTo);
+      const from = todayYmdLocal();
+      void loadAvailability(procedure.id, CONDO_BOOKING_PLACEHOLDER_PROFESSIONAL, from, addDaysYmd(from, 30));
       return;
     }
     if (roomMode) {
@@ -591,6 +598,18 @@ export function HubBookingWizard({
         setFieldError('Informe a quantidade de pessoas.');
         return false;
       }
+      if (!block.trim()) {
+        setFieldError('Informe o bloco.');
+        return false;
+      }
+      if (!apartment.trim()) {
+        setFieldError('Informe o apartamento.');
+        return false;
+      }
+      if (!intercom.trim()) {
+        setFieldError('Informe o interfone.');
+        return false;
+      }
     } else if (!roomMode) {
       if (!isValidCPF(cpf)) {
         setFieldError('Informe um CPF válido.');
@@ -698,7 +717,14 @@ export function HubBookingWizard({
         start_time: selectedSlot.start_time,
         idempotency_key: idempotencyRef.current,
         privacy_accepted: true,
-        notes: notes.trim() || undefined,
+        notes: [
+          `Bloco: ${block.trim()}`,
+          `Apartamento: ${apartment.trim()}`,
+          `Interfone: ${intercom.trim()}`,
+          notes.trim(),
+        ]
+          .filter(Boolean)
+          .join('\n'),
         space_use: spaceUse,
         guest_count: Number(guestCount),
         patient: {
@@ -718,7 +744,12 @@ export function HubBookingWizard({
           setSelectedSlot(null);
           idempotencyRef.current = null;
           setStep('slots');
-          void loadAvailability(procedure.id, CONDO_BOOKING_PLACEHOLDER_PROFESSIONAL, windowFrom, windowTo);
+          void loadAvailability(
+            procedure.id,
+            CONDO_BOOKING_PLACEHOLDER_PROFESSIONAL,
+            todayYmdLocal(),
+            addDaysYmd(todayYmdLocal(), 30),
+          );
           return;
         }
         setConfirmError(result.error || BOOKING_PUBLIC_ERROR_MESSAGES.server_error);
@@ -886,7 +917,11 @@ export function HubBookingWizard({
                 <CalendarDays className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
                 {roomMode
                   ? `${formatBookingDateLabel(selectedSlots[0].date)} · ${reservedHoursLabel(selectedSlots)}`
-                  : `${formatBookingDateLabel(selectedSlot!.date)} · ${selectedSlot!.start_time}`}
+                  : `${formatBookingDateLabel(selectedSlot!.date)} · ${
+                      condoMode
+                        ? formatBookingTimeRange(selectedSlot!.start_time, selectedSlot!.end_time)
+                        : selectedSlot!.start_time
+                    }`}
               </span>
             ) : null}
           </div>
@@ -1022,6 +1057,11 @@ export function HubBookingWizard({
 
           {step === 'slots' ? (
             <div className="space-y-4">
+              {condoMode ? (
+                <p className="text-sm text-muted-foreground">
+                  Datas de hoje até 30 dias à frente. Escolha o dia e o turno.
+                </p>
+              ) : (
               <div className="flex items-center justify-between gap-2">
                 <Button
                   type="button"
@@ -1063,6 +1103,7 @@ export function HubBookingWizard({
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
+              )}
 
               {slotsLoading ? (
                 <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
@@ -1262,14 +1303,14 @@ export function HubBookingWizard({
               ) : null}
               <div className="space-y-2">
                 <Label htmlFor="booking-name">
-                  {condoMode ? 'Seu nome' : roomMode ? 'Nome e sobrenome' : 'Nome completo'}
+                  {condoMode ? 'Nome completo' : roomMode ? 'Nome e sobrenome' : 'Nome completo'}
                 </Label>
                 <Input
                   id="booking-name"
                   name="name"
                   autoComplete="name"
                   maxLength={120}
-                  placeholder={roomMode ? 'Maria Silva' : undefined}
+                  placeholder={condoMode || roomMode ? 'Maria da Silva' : undefined}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="h-11"
@@ -1292,6 +1333,41 @@ export function HubBookingWizard({
                       className="h-11"
                       required
                     />
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="space-y-2">
+                      <Label htmlFor="booking-block">Bloco</Label>
+                      <Input
+                        id="booking-block"
+                        value={block}
+                        maxLength={20}
+                        onChange={(event) => setBlock(event.target.value)}
+                        className="h-11"
+                        required
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="booking-apartment">Apartamento</Label>
+                      <Input
+                        id="booking-apartment"
+                        value={apartment}
+                        maxLength={20}
+                        onChange={(event) => setApartment(event.target.value)}
+                        className="h-11"
+                        required
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="booking-intercom">Interfone</Label>
+                      <Input
+                        id="booking-intercom"
+                        value={intercom}
+                        maxLength={20}
+                        onChange={(event) => setIntercom(event.target.value)}
+                        className="h-11"
+                        required
+                      />
+                    </div>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="booking-notes">Observações (opcional)</Label>
@@ -1471,13 +1547,15 @@ export function HubBookingWizard({
                   className="mt-1"
                 />
                 <Label htmlFor="booking-privacy" className="text-sm font-normal leading-snug">
-                  {roomMode &&
-                  (!capture.privacy_text ||
-                    capture.privacy_text ===
-                      'Autorizo o uso dos meus dados para contato e atendimento pela clínica.')
-                    ? 'Autorizo o uso dos meus dados para contato pela academia.'
-                    : capture.privacy_text ||
-                      'Autorizo o uso dos meus dados para contato e atendimento pela clínica.'}
+                  {condoMode
+                    ? 'Autorizo o uso dos meus dados para a reserva do espaço.'
+                    : roomMode &&
+                        (!capture.privacy_text ||
+                          capture.privacy_text ===
+                            'Autorizo o uso dos meus dados para contato e atendimento pela clínica.')
+                      ? 'Autorizo o uso dos meus dados para contato pela academia.'
+                      : capture.privacy_text ||
+                        'Autorizo o uso dos meus dados para contato e atendimento pela clínica.'}
                   {capture.privacy_url ? (
                     <>
                       {' '}
@@ -1526,6 +1604,18 @@ export function HubBookingWizard({
                       <div>
                         <dt className="text-muted-foreground">Pessoas</dt>
                         <dd className="font-medium">{guestCount}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Bloco</dt>
+                        <dd className="font-medium">{block.trim()}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Apartamento</dt>
+                        <dd className="font-medium">{apartment.trim()}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Interfone</dt>
+                        <dd className="font-medium">{intercom.trim()}</dd>
                       </div>
                     </>
                   ) : (
@@ -1683,6 +1773,12 @@ export function HubBookingWizard({
                     <div>
                       <dt className="text-muted-foreground">Pessoas</dt>
                       <dd className="font-medium">{guestCount}</dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-muted-foreground">Unidade</dt>
+                      <dd className="font-medium">
+                        Bloco {block.trim()} · apto {apartment.trim()} · interfone {intercom.trim()}
+                      </dd>
                     </div>
                   </>
                 ) : (
