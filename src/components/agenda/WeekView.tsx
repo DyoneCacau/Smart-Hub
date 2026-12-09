@@ -5,6 +5,7 @@ import { useCurrentTime } from '@/hooks/useCurrentTime';
 import type { AgendaEntry } from '@/types/scheduling';
 import { AppointmentCard, type AppointmentActions } from './AppointmentCard';
 import { CurrentTimeIndicator } from './CurrentTimeIndicator';
+import { STATUS_CONFIG, appointmentCoversSlot, timeToMinutes } from './agendaStatus';
 
 interface WeekViewProps extends AppointmentActions {
   date: Date;
@@ -13,8 +14,7 @@ interface WeekViewProps extends AppointmentActions {
 }
 
 const FIRST_HOUR = 7;
-const LAST_HOUR = 20;
-const HOURS = Array.from({ length: LAST_HOUR - FIRST_HOUR + 1 }, (_, i) => FIRST_HOUR + i);
+const DEFAULT_LAST_HOUR = 20;
 
 function hourOf(time: string): number {
   return Number(time.slice(0, 2));
@@ -22,13 +22,18 @@ function hourOf(time: string): number {
 
 export function WeekView({ date, appointments, onSlotClick, ...actions }: WeekViewProps) {
   const now = useCurrentTime();
+  const lastHour = Math.max(
+    DEFAULT_LAST_HOUR,
+    ...appointments.map((apt) => Math.ceil(timeToMinutes(apt.endTime) / 60)).filter((value) => Number.isFinite(value)),
+  );
+  const hours = Array.from({ length: lastHour - FIRST_HOUR + 1 }, (_, i) => FIRST_HOUR + i);
   const weekStart = startOfWeek(date, { weekStartsOn: 1 });
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
   const currentTimeInfo = (() => {
     if (!weekDays.some((d) => isSameDay(d, now))) return null;
     const hour = now.getHours();
-    if (hour < FIRST_HOUR || hour > LAST_HOUR) return null;
+    if (hour < FIRST_HOUR || hour > lastHour) return null;
     return { hour, fraction: now.getMinutes() / 60 };
   })();
 
@@ -38,10 +43,7 @@ export function WeekView({ date, appointments, onSlotClick, ...actions }: WeekVi
       .filter((apt) => {
         if (apt.date !== dayStr) return false;
         if (hour === undefined) return true;
-        const aptHour = hourOf(apt.startTime);
-        if (hour === FIRST_HOUR) return aptHour <= FIRST_HOUR;
-        if (hour === LAST_HOUR) return aptHour >= LAST_HOUR;
-        return aptHour === hour;
+        return appointmentCoversSlot(apt.startTime, apt.endTime, `${String(hour).padStart(2, '0')}:00`, 60);
       })
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
   };
@@ -75,7 +77,7 @@ export function WeekView({ date, appointments, onSlotClick, ...actions }: WeekVi
         </div>
 
         <div className="max-h-[600px] overflow-y-auto">
-          {HOURS.map((hour) => {
+          {hours.map((hour) => {
             const slot = `${String(hour).padStart(2, '0')}:00`;
             return (
               <div
@@ -101,9 +103,27 @@ export function WeekView({ date, appointments, onSlotClick, ...actions }: WeekVi
                       )}
                     >
                       <div onClick={(e) => slotAppointments.length > 0 && e.stopPropagation()}>
-                        {slotAppointments.map((apt) => (
-                          <AppointmentCard key={apt.id} appointment={apt} {...actions} compact />
-                        ))}
+                        {slotAppointments.map((apt) =>
+                          hourOf(apt.startTime) === hour ? (
+                            <AppointmentCard key={apt.id} appointment={apt} {...actions} compact />
+                          ) : (
+                            <button
+                              key={apt.id}
+                              type="button"
+                              className={cn(
+                                'mb-1 flex w-full items-center rounded-md border-l-4 px-2 py-1 text-left text-xs',
+                                STATUS_CONFIG[apt.status].bg,
+                                STATUS_CONFIG[apt.status].border,
+                              )}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                actions.onEdit(apt);
+                              }}
+                            >
+                              até {apt.endTime}
+                            </button>
+                          ),
+                        )}
                       </div>
                     </div>
                   );

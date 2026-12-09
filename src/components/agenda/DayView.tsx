@@ -5,7 +5,7 @@ import { useCurrentTime } from '@/hooks/useCurrentTime';
 import type { AgendaEntry } from '@/types/scheduling';
 import { AppointmentCard, type AppointmentActions } from './AppointmentCard';
 import { CurrentTimeIndicator } from './CurrentTimeIndicator';
-import { minutesToTime, timeToMinutes } from './agendaStatus';
+import { STATUS_CONFIG, appointmentCoversSlot, minutesToTime, timeToMinutes } from './agendaStatus';
 
 interface DayViewProps extends AppointmentActions {
   date: Date;
@@ -13,12 +13,24 @@ interface DayViewProps extends AppointmentActions {
   onSlotClick?: (startTime: string) => void;
 }
 
-const BASE_SLOTS = Array.from({ length: 27 }, (_, i) => minutesToTime(7 * 60 + i * 30));
+const GRID_START = 7 * 60;
+const GRID_END = 20 * 60;
 
 export function DayView({ date, appointments, onSlotClick, ...actions }: DayViewProps) {
   const now = useCurrentTime();
 
-  const slots = Array.from(new Set([...BASE_SLOTS, ...appointments.map((apt) => apt.startTime)])).sort();
+  const lastMinute = Math.max(
+    GRID_END,
+    ...appointments.map((apt) => timeToMinutes(apt.endTime)).filter((value) => Number.isFinite(value)),
+  );
+  const slots: string[] = [];
+  for (let minute = GRID_START; minute <= lastMinute; minute += 30) {
+    slots.push(minutesToTime(minute));
+  }
+  for (const apt of appointments) {
+    if (!slots.includes(apt.startTime)) slots.push(apt.startTime);
+  }
+  slots.sort();
 
   const currentTimeInfo = (() => {
     if (!isSameDay(date, now)) return null;
@@ -46,7 +58,9 @@ export function DayView({ date, appointments, onSlotClick, ...actions }: DayView
 
       <div className="divide-y divide-border">
         {slots.map((slot) => {
-          const slotAppointments = appointments.filter((apt) => apt.startTime === slot);
+          const slotAppointments = appointments.filter((apt) =>
+            appointmentCoversSlot(apt.startTime, apt.endTime, slot),
+          );
           const hasAppointments = slotAppointments.length > 0;
 
           return (
@@ -68,9 +82,24 @@ export function DayView({ date, appointments, onSlotClick, ...actions }: DayView
               <div className="flex-1 p-2" onClick={(e) => hasAppointments && e.stopPropagation()}>
                 {hasAppointments && (
                   <div className="space-y-2">
-                    {slotAppointments.map((apt) => (
-                      <AppointmentCard key={apt.id} appointment={apt} {...actions} />
-                    ))}
+                    {slotAppointments.map((apt) =>
+                      apt.startTime === slot ? (
+                        <AppointmentCard key={apt.id} appointment={apt} {...actions} />
+                      ) : (
+                        <button
+                          key={apt.id}
+                          type="button"
+                          className={cn(
+                            'flex h-full min-h-[44px] w-full items-center rounded-md border-l-4 px-3 text-left text-xs text-muted-foreground',
+                            STATUS_CONFIG[apt.status].bg,
+                            STATUS_CONFIG[apt.status].border,
+                          )}
+                          onClick={() => actions.onEdit(apt)}
+                        >
+                          {apt.patientName} · até {apt.endTime}
+                        </button>
+                      ),
+                    )}
                   </div>
                 )}
               </div>

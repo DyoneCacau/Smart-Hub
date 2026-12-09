@@ -73,3 +73,11 @@ export function minutesToTime(total: number): string {
   const m = total % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
+
+/** O horário da grade entra no intervalo do agendamento. O fim (22:00) não ocupa a linha das 22:00. */
+export function appointmentCoversSlot(startTime: string, endTime: string, slotStart: string, slotMinutes = 30): boolean {
+  const start = timeToMinutes(startTime);
+  const end = timeToMinutes(endTime);
+  const from = timeToMinutes(slotStart);
+  return start < from + slotMinutes && end > from;
+}
