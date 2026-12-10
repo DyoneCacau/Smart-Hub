@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createClient } from '@supabase/supabase-js';
 import { Loader2, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,7 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
-import { isSupabaseConfigured, supabase } from '@/integrations/supabase/client';
+import { isSupabaseConfigured, supabasePublicKey, supabasePublicUrl } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 
 export interface PasswordConfirmRequest {
@@ -26,20 +27,34 @@ interface PasswordConfirmDialogProps extends PasswordConfirmRequest {
   onConfirmed: () => void;
 }
 
+const isolatedAuthStorage = {
+  getItem: () => null,
+  setItem: () => undefined,
+  removeItem: () => undefined,
+};
+
 /** Confere a senha da conta logada antes de editar ou apagar dados sensíveis. */
 export async function verifyAccountPassword(email: string | undefined, password: string): Promise<string | null> {
-  const trimmed = password.trim();
-  if (!trimmed) return 'Informe sua senha.';
+  if (!password) return 'Informe sua senha.';
 
   if (!isSupabaseConfigured) {
     // Modo local (sem Supabase): só exige digitar algo para confirmar a intenção.
-    return trimmed.length >= 4 ? null : 'Digite pelo menos 4 caracteres para confirmar.';
+    return password.length >= 4 ? null : 'Digite pelo menos 4 caracteres para confirmar.';
   }
 
   if (!email) return 'Sessão inválida. Entre de novo e tente outra vez.';
 
-  const { error } = await supabase.auth.signInWithPassword({ email, password: trimmed });
-  if (error) return 'Senha incorreta.';
+  // Cliente sem sessão: a sessão já aberta fazia o login de conferência recusar a senha correta.
+  const checker = createClient(supabasePublicUrl, supabasePublicKey, {
+    auth: {
+      storage: isolatedAuthStorage,
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+  const { error } = await checker.auth.signInWithPassword({ email, password });
+  if (error) return 'Senha incorreta. Use a senha desta conta logada.';
   return null;
 }
 
@@ -51,7 +66,7 @@ export function PasswordConfirmDialog({
   description,
   confirmLabel = 'Confirmar',
 }: PasswordConfirmDialogProps) {
-  const { user } = useAuth();
+  const { user, isSuperAdmin } = useAuth();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
@@ -86,7 +101,10 @@ export function PasswordConfirmDialog({
             {title}
           </DialogTitle>
           <DialogDescription>
-            {description || 'Por segurança, confirme com a senha da sua conta para continuar.'}
+            {description ||
+              (isSuperAdmin
+                ? 'Confirme com a senha do superadmin, a mesma com que você entra no painel.'
+                : 'Por segurança, confirme com a senha da sua conta para continuar.')}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2 py-1">

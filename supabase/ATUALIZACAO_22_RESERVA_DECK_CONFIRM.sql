@@ -139,6 +139,9 @@ BEGIN
   END IF;
 
   IF v_segment = 'condominio' THEN
+    IF p_payload->'rules_accepted' IS DISTINCT FROM 'true'::jsonb THEN
+      RETURN jsonb_build_object('ok', false, 'code', 'rules_required');
+    END IF;
     IF v_guests IS NULL OR v_guests < 1 OR v_guests > 300 THEN
       RETURN jsonb_build_object('ok', false, 'code', 'invalid_payload');
     END IF;
@@ -203,7 +206,13 @@ BEGIN
       CASE WHEN v_grill THEN 'Churrasqueira' END,
       CASE WHEN v_pool THEN 'Piscina' END
     );
-    v_notes := concat_ws(E'\n', 'Uso: ' || v_use_label, 'Pessoas: ' || v_guests::text, v_notes);
+    v_notes := concat_ws(
+      E'\n',
+      'Uso: ' || v_use_label,
+      'Pessoas: ' || v_guests::text,
+      v_notes,
+      'Ciente das regras de uso e limpeza do espaço, sob pena de advertência e multa.'
+    );
     v_slot_date := v_date;
   ELSE
     SELECT * INTO v_prof

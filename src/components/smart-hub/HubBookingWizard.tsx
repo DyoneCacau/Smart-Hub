@@ -49,7 +49,7 @@ import type {
   BookingSlot,
   BookingSpaceUse,
 } from '@/services/smartHub/BookingService';
-import { CONDO_AREA_FIELDS, condoSpaceLabel } from '@/lib/condoBooking';
+import { CONDO_AREA_FIELDS, CONDO_SPACE_RULES_TEXT, condoSpaceLabel } from '@/lib/condoBooking';
 import { bookingChargeAmount, buildRoomHourSlots, formatMoney, groupConsecutiveHours } from '@/lib/roomRental';
 import { normalizeStaffCode } from '@/lib/staffPass';
 import { pixCopiaECola } from '@/lib/pixBrCode';
@@ -181,6 +181,7 @@ export function HubBookingWizard({
   const [staffMatch, setStaffMatch] = useState<{ matched: boolean; amount: number; name: string } | null>(null);
   const [staffChecking, setStaffChecking] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [rulesAccepted, setRulesAccepted] = useState(false);
 
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -302,6 +303,7 @@ export function HubBookingWizard({
     setIsStaff(false);
     setStaffMatch(null);
     setPrivacyAccepted(false);
+    setRulesAccepted(false);
     setFieldError(null);
     setConfirmError(null);
     setSubmitting(false);
@@ -624,6 +626,10 @@ export function HubBookingWizard({
         return false;
       }
     }
+    if (condoMode && !rulesAccepted) {
+      setFieldError('Marque que está ciente das regras de uso e limpeza do espaço.');
+      return false;
+    }
     if (!privacyAccepted) {
       setFieldError('Aceite a política de privacidade para continuar.');
       return false;
@@ -702,6 +708,10 @@ export function HubBookingWizard({
     }
     if (condoMode) {
       if (!procedure || !selectedSlot) return;
+      if (!rulesAccepted) {
+        setConfirmError(BOOKING_PUBLIC_ERROR_MESSAGES.rules_required);
+        return;
+      }
       if (!privacyAccepted) {
         setConfirmError(BOOKING_PUBLIC_ERROR_MESSAGES.privacy_required);
         return;
@@ -717,6 +727,7 @@ export function HubBookingWizard({
         start_time: selectedSlot.start_time,
         idempotency_key: idempotencyRef.current,
         privacy_accepted: true,
+        rules_accepted: true,
         notes: [
           `Bloco: ${block.trim()}`,
           `Apartamento: ${apartment.trim()}`,
@@ -1539,6 +1550,23 @@ export function HubBookingWizard({
               </div>
               </>
               ) : null}
+              {condoMode ? (
+                <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                  <p className="text-sm font-medium text-amber-950">Regras de uso do espaço</p>
+                  <p className="text-sm leading-relaxed text-amber-950">{CONDO_SPACE_RULES_TEXT}</p>
+                  <div className="flex items-start gap-3">
+                    <Checkbox
+                      id="booking-rules"
+                      checked={rulesAccepted}
+                      onCheckedChange={(v) => setRulesAccepted(v === true)}
+                      className="mt-1"
+                    />
+                    <Label htmlFor="booking-rules" className="text-sm font-normal leading-snug text-amber-950">
+                      Li e estou ciente. Vou deixar o local limpo para o próximo morador, sob pena de advertência e multa.
+                    </Label>
+                  </div>
+                </div>
+              ) : null}
               <div className="flex items-start gap-3 rounded-lg border p-3">
                 <Checkbox
                   id="booking-privacy"
@@ -1724,6 +1752,11 @@ export function HubBookingWizard({
                     </p>
                   )}
                 </div>
+              ) : null}
+              {condoMode ? (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-950">
+                  {CONDO_SPACE_RULES_TEXT}
+                </p>
               ) : null}
               {confirmError ? (
                 <p className="text-sm text-destructive" role="alert">

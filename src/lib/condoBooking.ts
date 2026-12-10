@@ -34,6 +34,10 @@ export const CONDO_OCCUPANCY_LABELS: Record<CondoOccupancy, string> = {
 
 export const CONDO_COMPANION_RELATIONS = ['Esposa', 'Esposo', 'Filho', 'Filha', 'Pai', 'Mãe', 'Outro'] as const;
 
+/** Texto que o morador precisa marcar antes de concluir a reserva do espaço. */
+export const CONDO_SPACE_RULES_TEXT =
+  'Estou ciente de que devo usar o espaço com cuidado e deixá-lo limpo, organizado e nas mesmas condições em que o encontrei, inclusive deck, churrasqueira e piscina, para que o próximo morador possa utilizá-lo. O descumprimento pode resultar em advertência e multa, conforme o regimento interno do condomínio.';
+
 const NOTE_PREFIX = 'CONDO1\n';
 
 export interface CondoProfile {

@@ -18,6 +18,7 @@ export const BOOKING_PUBLIC_ERROR_MESSAGES: Record<string, string> = {
   internal_error: 'Não foi possível concluir o agendamento. Tente novamente.',
   invalid_payload: 'Verifique os dados informados e tente novamente.',
   privacy_required: 'É necessário aceitar a política de privacidade.',
+  rules_required: 'É necessário confirmar que está ciente das regras de uso e limpeza do espaço.',
   outside_work_schedule: 'Horário fora da jornada do profissional.',
   network_error: 'Falha de conexão. Verifique a internet e tente novamente.',
   server_error: 'Não foi possível concluir o agendamento. Tente novamente.',
@@ -99,6 +100,7 @@ export interface BookingConfirmInput {
   start_time: string;
   idempotency_key: string;
   privacy_accepted: boolean;
+  rules_accepted?: boolean;
   notes?: string;
   space_use?: BookingSpaceUse;
   guest_count?: number;
@@ -277,6 +279,7 @@ export function buildConfirmPayload(input: BookingConfirmInput): Record<string, 
     start_time: input.start_time,
     idempotency_key: input.idempotency_key,
     privacy_accepted: input.privacy_accepted === true,
+    ...(input.rules_accepted ? { rules_accepted: true } : {}),
     notes: input.notes?.trim() || undefined,
     space_use: input.space_use,
     guest_count: input.guest_count,
