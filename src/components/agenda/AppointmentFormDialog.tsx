@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
 import {
@@ -109,6 +110,11 @@ export function AppointmentFormDialog({
   const [status, setStatus] = useState<AppointmentStatus>('pending');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('pending');
   const [notes, setNotes] = useState('');
+  const [secondMeeting, setSecondMeeting] = useState(false);
+  const [secondDate, setSecondDate] = useState<Date>(new Date());
+  const [secondStart, setSecondStart] = useState('09:00');
+  const [secondEnd, setSecondEnd] = useState('09:30');
+  const [secondCalendarOpen, setSecondCalendarOpen] = useState(false);
   const [shiftId, setShiftId] = useState('A');
   const [calendarOpen, setCalendarOpen] = useState(false);
 
@@ -141,6 +147,10 @@ export function AppointmentFormDialog({
       setStatus(appointment.status);
       setPaymentStatus(appointment.paymentStatus);
       setNotes(appointment.notes ?? '');
+      setSecondMeeting(false);
+      setSecondDate(parseISO(appointment.date));
+      setSecondStart(appointment.startTime);
+      setSecondEnd(appointment.endTime);
       setShiftId(shiftFromTimes(appointment.startTime, appointment.endTime, condoShifts)?.id ?? condoShifts[0]?.id ?? 'A');
     } else {
       const start = initialStartTime || '09:00';
@@ -159,6 +169,10 @@ export function AppointmentFormDialog({
       setStatus('pending');
       setPaymentStatus('pending');
       setNotes('');
+      setSecondMeeting(false);
+      setSecondDate(initialDate ? new Date(initialDate) : new Date());
+      setSecondStart(start);
+      setSecondEnd(addMinutes(start, DEFAULT_DURATION));
       setShiftId(shiftFromTimes(initialStartTime || '', '', condoShifts)?.id ?? condoShifts[0]?.id ?? 'A');
     }
   }, [open, appointment, procedures, professionals, initialDate, initialStartTime, condoShifts]);
@@ -340,14 +354,65 @@ export function AppointmentFormDialog({
       }
     }
 
+    const clientDigits = patientPhone.replace(/\D/g, '');
+    const sameClient = (apt: Appointment) => {
+      if (patientId && apt.patientId === patientId) return true;
+      const other = (apt.patientPhone ?? '').replace(/\D/g, '');
+      return clientDigits.length >= 10 && other.endsWith(clientDigits.slice(-11));
+    };
+    const clientAlreadyBooked = (dateKey: string, start: string) =>
+      existingAppointments.some(
+        (apt) =>
+          apt.id !== appointment?.id &&
+          apt.date === dateKey &&
+          apt.startTime === start &&
+          apt.status !== 'cancelled' &&
+          apt.status !== 'no_show' &&
+          sameClient(apt),
+      );
+
     const ranges = roomBooking ? selectedRanges : [{ start: startTime, end: endTime }];
     for (const range of ranges) {
+      if (clientAlreadyBooked(format(date, 'yyyy-MM-dd'), range.start)) {
+        toast.error('Este cliente já tem um horário nesse dia e nesse início');
+        return;
+      }
       if (existingAppointments.some((apt) => overlapsRange(apt, range.start, range.end) && apt.professionalId === resolvedProfessionalId)) {
         toast.error('Conflito de horário para este profissional');
         return;
       }
       if (roomId && existingAppointments.some((apt) => overlapsRange(apt, range.start, range.end) && apt.roomId === roomId)) {
         toast.error('Essa sala já está alugada em um dos horários');
+        return;
+      }
+    }
+
+    if (secondMeeting) {
+      if (secondEnd <= secondStart) {
+        toast.error('Na segunda reunião, o horário de fim precisa ser depois do início');
+        return;
+      }
+      if (ranges.some((range) => format(date, 'yyyy-MM-dd') === format(secondDate, 'yyyy-MM-dd') && range.start === secondStart)) {
+        toast.error('A segunda reunião não pode repetir o horário da primeira');
+        return;
+      }
+      if (clientAlreadyBooked(format(secondDate, 'yyyy-MM-dd'), secondStart)) {
+        toast.error('Este cliente já tem um horário nesse dia e nesse início');
+        return;
+      }
+      const secondKey = format(secondDate, 'yyyy-MM-dd');
+      const secondTaken = existingAppointments.some(
+        (apt) =>
+          apt.id !== appointment?.id &&
+          apt.date === secondKey &&
+          apt.status !== 'cancelled' &&
+          apt.status !== 'no_show' &&
+          secondStart < apt.endTime &&
+          secondEnd > apt.startTime &&
+          (apt.professionalId === resolvedProfessionalId || (roomId && apt.roomId === roomId)),
+      );
+      if (secondTaken) {
+        toast.error('A segunda reunião conflita com outro horário');
         return;
       }
     }
@@ -372,6 +437,25 @@ export function AppointmentFormDialog({
       paymentStatus,
       notes: notes.trim() || undefined,
     }));
+
+    if (secondMeeting) {
+      bookings.push({
+        date: format(secondDate, 'yyyy-MM-dd'),
+        startTime: secondStart,
+        endTime: secondEnd,
+        patientName: patientName.trim(),
+        patientPhone: patientPhone.trim() || undefined,
+        patientId: patientId || null,
+        professionalId: resolvedProfessionalId,
+        ...(appointment?.roomId !== undefined || activeRooms.length > 0 ? { roomId: roomId || null } : {}),
+        procedure: procedureName,
+        procedureId: selectedProcedure?.id ?? null,
+        procedurePrice: selectedProcedure?.default_price ?? appointment?.procedurePrice ?? null,
+        status: 'return',
+        paymentStatus,
+        notes: ['Reunião 2 — continuação.', notes.trim()].filter(Boolean).join('\n'),
+      });
+    }
 
     onSave(bookings.length === 1 ? bookings[0] : bookings, appointment?.id);
     onOpenChange(false);
@@ -466,7 +550,7 @@ export function AppointmentFormDialog({
           )}
 
           <div className="grid gap-2">
-            <Label>Data *</Label>
+            <Label>{condoBooking ? 'Data *' : 'Reunião 1 *'}</Label>
             <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
               <PopoverTrigger asChild>
                 <Button variant="outline" className="justify-start text-left font-normal">
@@ -645,6 +729,97 @@ export function AppointmentFormDialog({
               </div>
             </div>
           )}
+
+          {!condoBooking ? (
+            <div className="space-y-3 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium">Reunião 2</p>
+                  <p className="text-xs text-muted-foreground">
+                    Opcional. Use quando o treinamento for interrompido e precisar continuar em outro dia.
+                  </p>
+                </div>
+                <Switch
+                  checked={secondMeeting}
+                  onCheckedChange={(on) => {
+                    setSecondMeeting(on);
+                    if (on) {
+                      setSecondStart(roomBooking ? selectedHours[0] || startTime : startTime);
+                      setSecondEnd(roomBooking ? addMinutes(selectedHours[0] || startTime, 60) : endTime);
+                    }
+                  }}
+                  aria-label="Agendar segunda reunião"
+                />
+              </div>
+              {secondMeeting ? (
+                <div className="grid gap-3">
+                  <div className="grid gap-2">
+                    <Label>Data da segunda reunião</Label>
+                    <Popover open={secondCalendarOpen} onOpenChange={setSecondCalendarOpen}>
+                      <PopoverTrigger asChild>
+                        <Button variant="outline" className="justify-start text-left font-normal">
+                          <CalendarIcon className="mr-2 h-4 w-4" />
+                          {format(secondDate, "dd/MM/yyyy '·' EEEE", { locale: ptBR })}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={secondDate}
+                          onSelect={(d) => {
+                            if (!d) return;
+                            setSecondDate(d);
+                            setSecondCalendarOpen(false);
+                          }}
+                          locale={ptBR}
+                          initialFocus
+                          className="pointer-events-auto p-3"
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label>Início</Label>
+                      <Select
+                        value={secondStart}
+                        onValueChange={(value) => {
+                          setSecondStart(value);
+                          setSecondEnd(addMinutes(value, durationFor()));
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {withOption(TIME_OPTIONS, secondStart).map((time) => (
+                            <SelectItem key={time} value={time}>
+                              {time}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label>Fim</Label>
+                      <Select value={secondEnd} onValueChange={setSecondEnd}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {withOption(TIME_OPTIONS, secondEnd).map((time) => (
+                            <SelectItem key={time} value={time}>
+                              {time}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           {condoBooking ? null : (
           <div className="grid gap-2">

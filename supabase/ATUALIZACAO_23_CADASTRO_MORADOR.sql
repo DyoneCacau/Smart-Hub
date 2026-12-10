@@ -88,6 +88,15 @@ BEGIN
   ORDER BY p.created_at
   LIMIT 1;
 
+  IF v_id IS NULL AND length(regexp_replace(COALESCE(v_cpf, ''), '\D', '', 'g')) = 11 THEN
+    SELECT p.id, p.clinical_notes INTO v_id, v_notes
+    FROM public.patients p
+    WHERE p.clinic_id = p_clinic
+      AND regexp_replace(COALESCE(p.cpf, ''), '\D', '', 'g') = regexp_replace(v_cpf, '\D', '', 'g')
+    ORDER BY p.created_at
+    LIMIT 1;
+  END IF;
+
   IF v_notes LIKE 'CONDO1%' THEN
     v_body := substring(v_notes FROM 7);
     v_split := position(E'\n---\n' IN v_body);
@@ -170,6 +179,7 @@ DECLARE
   v_input JSONB := CASE WHEN jsonb_typeof(p_payload->'answers') = 'object' THEN p_payload->'answers' ELSE '{}'::jsonb END;
   v_answers JSONB := '[]'::jsonb;
   v_lead_id UUID;
+  v_cpf_key TEXT;
   v_created BOOLEAN := true;
   q JSONB;
   v_raw JSONB;
@@ -240,6 +250,16 @@ BEGIN
     END IF;
   END LOOP;
 
+  SELECT NULLIF(regexp_replace(COALESCE(item->>'answer', ''), '\D', '', 'g'), '')
+  INTO v_cpf_key
+  FROM jsonb_array_elements(v_answers) AS item
+  WHERE item->>'question_id' = 'condo_cpf'
+     OR lower(COALESCE(item->>'label', '')) LIKE '%cpf%'
+  LIMIT 1;
+  IF v_cpf_key IS NOT NULL AND length(v_cpf_key) <> 11 THEN
+    v_cpf_key := NULL;
+  END IF;
+
   IF (
     SELECT count(*) FROM public.crm_leads l
     WHERE l.clinic_id = v_hub.clinic_id
@@ -252,8 +272,24 @@ BEGIN
   SELECT l.id INTO v_lead_id
   FROM public.crm_leads l
   WHERE l.clinic_id = v_hub.clinic_id
-    AND l.phone_key = v_phone_key
     AND l.stage NOT IN ('won', 'lost')
+    AND (
+      l.phone_key = v_phone_key
+      OR (
+        v_cpf_key IS NOT NULL AND (
+          regexp_replace(COALESCE(l.cpf, ''), '\D', '', 'g') = v_cpf_key
+          OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(COALESCE(l.answers, '[]'::jsonb)) AS ans
+            WHERE regexp_replace(COALESCE(ans->>'answer', ''), '\D', '', 'g') = v_cpf_key
+              AND (
+                ans->>'question_id' = 'condo_cpf'
+                OR lower(COALESCE(ans->>'label', '')) LIKE '%cpf%'
+              )
+          )
+        )
+      )
+    )
   ORDER BY l.updated_at DESC
   LIMIT 1;
 
@@ -263,6 +299,7 @@ BEGIN
       name = v_name,
       phone = public.smart_hub_format_phone(v_phone_key),
       email = COALESCE(v_email, email),
+      cpf = COALESCE(v_cpf_key, cpf),
       interest = v_form.title,
       form_id = v_form.id,
       form_title = v_form.title,
@@ -271,10 +308,10 @@ BEGIN
     WHERE id = v_lead_id;
   ELSE
     INSERT INTO public.crm_leads (
-      clinic_id, name, phone, email, stage, lead_source, interest, hub_id,
+      clinic_id, name, phone, email, cpf, stage, lead_source, interest, hub_id,
       form_id, form_title, answers, utm_source, utm_medium, utm_campaign
     ) VALUES (
-      v_hub.clinic_id, v_name, public.smart_hub_format_phone(v_phone_key), v_email,
+      v_hub.clinic_id, v_name, public.smart_hub_format_phone(v_phone_key), v_email, v_cpf_key,
       v_form.initial_stage, 'smart_hub', v_form.title, v_hub.id,
       v_form.id, v_form.title, v_answers,
       left(p_payload->>'utm_source', 200),

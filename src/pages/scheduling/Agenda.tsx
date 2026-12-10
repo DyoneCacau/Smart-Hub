@@ -141,7 +141,13 @@ export default function Agenda() {
       bookings.forEach((item) => createAppointment(item));
     }
     toast.success(
-      bookings.length > 1 ? `${bookings.length} horários reservados` : id ? 'Agendamento atualizado' : 'Agendamento criado'
+      bookings.length > 1 && id
+        ? 'Agendamento salvo e a segunda reunião foi marcada'
+        : bookings.length > 1
+          ? `${bookings.length} horários reservados`
+          : id
+            ? 'Agendamento atualizado'
+            : 'Agendamento criado',
     );
   };
 

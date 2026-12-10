@@ -201,6 +201,21 @@ export default function Crm() {
       lost_reason: form.stage === 'lost' ? form.lost_reason || null : null,
     };
 
+    const onlyDigits = (value: string | null | undefined) => (value ?? '').replace(/\D/g, '');
+    const phoneKey = onlyDigits(form.phone).slice(-11);
+    const cpfKey = onlyDigits(form.cpf);
+    const duplicate = leads.find((lead) => {
+      if (editing && lead.id === editing.id) return false;
+      if (lead.stage === 'won' || lead.stage === 'lost') return false;
+      const samePhone = phoneKey.length >= 10 && onlyDigits(lead.phone).endsWith(phoneKey);
+      const sameCpf = cpfKey.length === 11 && onlyDigits(lead.cpf) === cpfKey;
+      return samePhone || sameCpf;
+    });
+    if (duplicate) {
+      setFormError(`Já existe um card em aberto de ${duplicate.name} com este CPF ou telefone. Use esse card.`);
+      return;
+    }
+
     if (editing) {
       await updateLead.mutateAsync({ id: editing.id, ...payload });
     } else {
