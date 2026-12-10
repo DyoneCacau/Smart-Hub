@@ -103,6 +103,7 @@ export interface FormSubmitPayload {
   email?: string;
   answers: Record<string, string | string[]>;
   website?: string;
+  hp?: string;
   utm_source?: string | null;
   utm_medium?: string | null;
   utm_campaign?: string | null;

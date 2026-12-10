@@ -3132,15 +3132,15 @@ NOTIFY pgrst, 'reload schema';
 -- ============================================================================
 
 -- ============================================================================
--- ATUALIZAÇÃO 02 — WhatsApp automático via Suri
+-- ATUALIZAÇÃO 02 — WhatsApp automático
 --
 -- Rode no SQL Editor do Supabase (pode rodar mais de uma vez).
 --
--- O SmartHub chama o webhook de gatilho de um fluxo da Suri:
+-- O SmartHub chama o webhook de gatilho de um fluxo do WhatsApp:
 --   * ao criar uma consulta (confirmação do agendamento);
 --   * na véspera, a partir do horário configurado;
 --   * no dia, X horas antes da consulta.
--- O fluxo da Suri responde chamando smart_hub_appointment_reply (confirmar,
+-- O fluxo do WhatsApp responde chamando smart_hub_appointment_reply (confirmar,
 -- cancelar ou pedir para remarcar) com o token enviado no webhook.
 -- ============================================================================
 
@@ -3148,7 +3148,7 @@ CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 CREATE EXTENSION IF NOT EXISTS pg_cron;
 
 -- ---------------------------------------------------------------------------
--- Consultas: token público (vai para a Suri) e resposta do paciente
+-- Consultas: token público (vai para o WhatsApp) e resposta do paciente
 -- ---------------------------------------------------------------------------
 ALTER TABLE public.appointments
   ADD COLUMN IF NOT EXISTS public_token UUID NOT NULL DEFAULT gen_random_uuid(),
@@ -3233,7 +3233,7 @@ REVOKE ALL ON public.whatsapp_notifications FROM anon, authenticated;
 GRANT SELECT ON public.whatsapp_notifications TO authenticated;
 
 -- ---------------------------------------------------------------------------
--- Payload enviado à Suri (chaves planas: @Integrations.<id>.nome etc.)
+-- Payload enviado ao WhatsApp (chaves planas: @Integrations.<id>.nome etc.)
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.whatsapp_appointment_payload(p_appointment_id UUID, p_kind TEXT)
 RETURNS JSONB
@@ -3427,7 +3427,7 @@ BEGIN
         http_status = r.status_code,
         error = CASE
           WHEN r.status_code BETWEEN 200 AND 299 THEN NULL
-          WHEN r.timed_out THEN 'A Suri não respondeu a tempo.'
+          WHEN r.timed_out THEN 'O WhatsApp não respondeu a tempo.'
           ELSE left(COALESCE(NULLIF(r.error_msg, ''), r.content, 'Erro HTTP ' || r.status_code), 300)
         END,
         updated_at = now()
@@ -3439,7 +3439,7 @@ BEGIN
   END;
 
   UPDATE public.whatsapp_notifications
-  SET status = 'error', error = 'Sem resposta da Suri.', updated_at = now()
+  SET status = 'error', error = 'Sem resposta do WhatsApp.', updated_at = now()
   WHERE status = 'queued' AND created_at < now() - INTERVAL '30 minutes';
 
   RETURN v_count;
@@ -3521,7 +3521,7 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- Resposta do paciente (chamada pela "Requisição HTTP" do fluxo da Suri)
+-- Resposta do paciente (chamada pela "Requisição HTTP" do fluxo do WhatsApp)
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.smart_hub_appointment_reply(p_token TEXT, p_action TEXT)
 RETURNS JSONB
@@ -3671,7 +3671,7 @@ BEGIN
   );
 
   RETURN jsonb_build_object('ok', v_id IS NOT NULL, 'id', v_id,
-    'mensagem', CASE WHEN v_id IS NULL THEN 'Não foi possível enviar o teste.' ELSE 'Teste enviado para a Suri.' END);
+    'mensagem', CASE WHEN v_id IS NULL THEN 'Não foi possível enviar o teste.' ELSE 'Teste enviado para o WhatsApp.' END);
 END;
 $$;
 
@@ -4764,10 +4764,10 @@ NOTIFY pgrst, 'reload schema';
 -- 3. Página pública do formulário + envio: cada resposta vira um card no Kanban.
 -- 4. O formulário padrão do Smart Hub (smart_hub_leads) também passa a cair no Kanban.
 -- 5. Botões podem apontar para um formulário (capture_config.form_id).
--- 6. Lead novo no Kanban → Suri manda WhatsApp (mesmo fluxo, evento new_lead).
+-- 6. Lead novo no Kanban → o WhatsApp é enviado (mesmo fluxo, evento new_lead).
 -- 7. Link de recebimento de leads (Meta Lead Ads via Zapier/Make/n8n/Pluga).
 --
--- Requer as atualizações 02 (WhatsApp/Suri) e 03 (superadmin) já executadas.
+-- Requer as atualizações 02 (WhatsApp) e 03 (superadmin) já executadas.
 -- ============================================================================
 
 -- ---------------------------------------------------------------------------
@@ -4961,14 +4961,14 @@ DECLARE
 BEGIN
   SELECT * INTO v_hub
   FROM public.smart_hubs h
-  WHERE h.slug = public.normalize_smart_hub_slug(p_hub_slug)
+  WHERE lower(h.slug) = public.normalize_smart_hub_slug(p_hub_slug)
     AND h.deleted_at IS NULL;
   IF v_hub.id IS NULL THEN
     RETURN NULL;
   END IF;
 
   v_is_owner := public.user_belongs_to_clinic(v_hub.clinic_id);
-  IF NOT v_is_owner AND (v_hub.status <> 'published' OR NOT public.clinic_has_access(v_hub.clinic_id)) THEN
+  IF NOT v_is_owner AND v_hub.status <> 'published' THEN
     RETURN NULL;
   END IF;
 
@@ -5029,10 +5029,10 @@ DECLARE
 BEGIN
   SELECT * INTO v_hub
   FROM public.smart_hubs h
-  WHERE h.slug = public.normalize_smart_hub_slug(p_payload->>'hub_slug')
+  WHERE lower(h.slug) = public.normalize_smart_hub_slug(p_payload->>'hub_slug')
     AND h.deleted_at IS NULL
     AND h.status = 'published';
-  IF v_hub.id IS NULL OR NOT public.clinic_has_access(v_hub.clinic_id) THEN
+  IF v_hub.id IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'code', 'hub_unavailable');
   END IF;
 
@@ -5253,7 +5253,7 @@ AS $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- 6. Lead novo → WhatsApp pela Suri (evento new_lead no mesmo webhook)
+-- 6. Lead novo → WhatsApp (evento new_lead no mesmo webhook)
 -- ---------------------------------------------------------------------------
 
 ALTER TABLE public.clinic_whatsapp_settings
@@ -5265,7 +5265,7 @@ ALTER TABLE public.whatsapp_notifications
   ADD CONSTRAINT whatsapp_notifications_kind_check
   CHECK (kind IN ('booking', 'day_before', 'same_day', 'test', 'new_lead'));
 
--- Todas as mensagens usam o mesmo fluxo da Suri; o lead novo reaproveita o link.
+-- Todas as mensagens usam o mesmo fluxo do WhatsApp; o lead novo reaproveita o link.
 CREATE OR REPLACE FUNCTION public.whatsapp_webhook_url(
   p_settings public.clinic_whatsapp_settings,
   p_kind TEXT,
@@ -5381,7 +5381,7 @@ BEGIN
   SELECT * INTO v_settings FROM public.clinic_whatsapp_settings WHERE clinic_id = p_clinic_id;
   v_url := CASE WHEN FOUND THEN public.whatsapp_webhook_url(v_settings, p_kind, true) END;
   IF v_url IS NULL THEN
-    RETURN jsonb_build_object('ok', false, 'mensagem', 'Salve o link do webhook da Suri antes de testar.');
+    RETURN jsonb_build_object('ok', false, 'mensagem', 'Salve o link do webhook antes de testar.');
   END IF;
 
   IF (SELECT count(*) FROM public.whatsapp_notifications
@@ -5428,7 +5428,7 @@ BEGIN
   v_id := public.whatsapp_post(p_clinic_id, NULL, 'test', v_url, v_payload);
 
   RETURN jsonb_build_object('ok', v_id IS NOT NULL, 'id', v_id,
-    'mensagem', CASE WHEN v_id IS NULL THEN 'Não foi possível enviar o teste.' ELSE 'Teste enviado para a Suri.' END);
+    'mensagem', CASE WHEN v_id IS NULL THEN 'Não foi possível enviar o teste.' ELSE 'Teste enviado para o WhatsApp.' END);
 END;
 $$;
 
@@ -6310,3 +6310,47 @@ GRANT EXECUTE ON FUNCTION public.sync_hub_booking_rooms(UUID) TO authenticated;
 SELECT public.sync_hub_booking_rooms(id) FROM public.clinics;
 
 NOTIFY pgrst, 'reload schema';
+
+-- ============================================================================
+-- Origem: supabase/ATUALIZACAO_12_CPF_LEAD.sql
+-- ============================================================================
+
+-- ============================================================================
+-- ATUALIZAÇÃO 12 — CPF do formulário entra no card do Kanban
+--
+-- A pergunta "Qual seu CPF?" ficava só nas respostas. O campo CPF do lead
+-- continuava vazio. Pode rodar mais de uma vez.
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.crm_lead_fill_from_answers()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_item JSONB;
+  v_cpf TEXT;
+BEGIN
+  IF NEW.cpf IS NULL OR btrim(NEW.cpf) = '' THEN
+    FOR v_item IN SELECT value FROM jsonb_array_elements(COALESCE(NEW.answers, '[]'::jsonb)) LOOP
+      IF COALESCE(v_item->>'label', '') ~* 'cpf' THEN
+        v_cpf := regexp_replace(COALESCE(v_item->>'answer', ''), '\D', '', 'g');
+        IF length(v_cpf) = 11 THEN
+          NEW.cpf := v_cpf;
+          EXIT;
+        END IF;
+      END IF;
+    END LOOP;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_crm_lead_fill_from_answers ON public.crm_leads;
+CREATE TRIGGER trg_crm_lead_fill_from_answers
+BEFORE INSERT OR UPDATE OF answers, cpf ON public.crm_leads
+FOR EACH ROW EXECUTE FUNCTION public.crm_lead_fill_from_answers();
+
+UPDATE public.crm_leads
+SET answers = answers
+WHERE (cpf IS NULL OR btrim(cpf) = '')
+  AND answers <> '[]'::jsonb;

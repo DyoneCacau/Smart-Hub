@@ -135,7 +135,7 @@ export default function PublicHubForm() {
         phone: leadPhone,
         email: form.ask_email ? email.trim() : undefined,
         answers,
-        website,
+        hp: website,
         ...utm,
       });
       if (!result.ok) {
@@ -277,7 +277,7 @@ export default function PublicHubForm() {
 
                 <input
                   type="text"
-                  name="website"
+                  name="sh_hp"
                   tabIndex={-1}
                   autoComplete="off"
                   aria-hidden="true"
@@ -286,7 +286,11 @@ export default function PublicHubForm() {
                   onChange={(e) => setWebsite(e.target.value)}
                 />
 
-                {errorMessage ? (
+                {data.preview ? (
+                  <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                    Este formulário ainda não recebe respostas. Publique o Smart Hub e deixe o formulário ativo.
+                  </p>
+                ) : errorMessage ? (
                   <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{errorMessage}</p>
                 ) : null}
 
@@ -295,7 +299,7 @@ export default function PublicHubForm() {
                   size="lg"
                   className="w-full text-white"
                   style={{ backgroundColor: accent }}
-                  disabled={submitting}
+                  disabled={submitting || data.preview}
                 >
                   {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   {form.submit_label || 'Enviar'}

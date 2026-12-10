@@ -207,14 +207,14 @@ DECLARE
 BEGIN
   SELECT * INTO v_hub
   FROM public.smart_hubs h
-  WHERE h.slug = public.normalize_smart_hub_slug(p_hub_slug)
+  WHERE lower(h.slug) = public.normalize_smart_hub_slug(p_hub_slug)
     AND h.deleted_at IS NULL;
   IF v_hub.id IS NULL THEN
     RETURN NULL;
   END IF;
 
   v_is_owner := public.user_belongs_to_clinic(v_hub.clinic_id);
-  IF NOT v_is_owner AND (v_hub.status <> 'published' OR NOT public.clinic_has_access(v_hub.clinic_id)) THEN
+  IF NOT v_is_owner AND v_hub.status <> 'published' THEN
     RETURN NULL;
   END IF;
 
@@ -275,10 +275,10 @@ DECLARE
 BEGIN
   SELECT * INTO v_hub
   FROM public.smart_hubs h
-  WHERE h.slug = public.normalize_smart_hub_slug(p_payload->>'hub_slug')
+  WHERE lower(h.slug) = public.normalize_smart_hub_slug(p_payload->>'hub_slug')
     AND h.deleted_at IS NULL
     AND h.status = 'published';
-  IF v_hub.id IS NULL OR NOT public.clinic_has_access(v_hub.clinic_id) THEN
+  IF v_hub.id IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'code', 'hub_unavailable');
   END IF;
 

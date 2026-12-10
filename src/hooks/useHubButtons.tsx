@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { useClinic } from '@/hooks/useClinic';
 import { ButtonService } from '@/services/smartHub';
+import { orderIndexPayload } from '@/services/smartHub/buttonOrder';
 import type { SmartHubButton, SmartHubButtonInsert, SmartHubButtonUpdate } from '@/types/smartHub';
 
 type ButtonsPage = {
@@ -68,6 +69,24 @@ export function useHubButtons(hubId?: string | null) {
     onError: (err: Error) => toast.error(err.message || 'Erro ao atualizar botão.'),
   });
 
+  const duplicateButton = useMutation({
+    mutationFn: async (button: SmartHubButton) => {
+      if (!clinicId || !hubId) throw new Error('Hub não encontrado.');
+      const created = await ButtonService.duplicate(button, user?.id);
+      const key = ['smart-hub-buttons', clinicId, hubId] as const;
+      const page = queryClient.getQueryData<ButtonsPage>(key);
+      const current = (page?.data ?? []).filter((item) => item.id !== created.id);
+      const index = current.findIndex((item) => item.id === button.id);
+      const ordered = current.slice();
+      ordered.splice(index < 0 ? ordered.length : index + 1, 0, created);
+      await ButtonService.reorder(clinicId, orderIndexPayload(ordered));
+      return created;
+    },
+    onSuccess: () => toast.success('Botão duplicado.'),
+    onError: (err: Error) => toast.error(err.message || 'Erro ao duplicar botão.'),
+    onSettled: () => invalidateRelated(),
+  });
+
   const deleteButton = useMutation({
     mutationFn: async (id: string) => {
       if (!clinicId) throw new Error('Clínica não selecionada.');
@@ -117,6 +136,7 @@ export function useHubButtons(hubId?: string | null) {
     isLoading: query.isLoading,
     createButton,
     updateButton,
+    duplicateButton,
     deleteButton,
     reorderButtons,
     refetch: query.refetch,

@@ -9,7 +9,8 @@ import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/useAuth';
-import { isSupabaseConfigured } from '@/integrations/supabase/client';
+import { isSupabaseConfigured, supabase } from '@/integrations/supabase/client';
+import { passwordResetRedirect } from '@/lib/accessFormat';
 import { PASSWORD_RULES } from '@/lib/passwordRules';
 import { cn } from '@/lib/utils';
 
@@ -31,7 +32,9 @@ export default function Auth() {
   const location = useLocation();
   const [busy, setBusy] = useState(false);
   const [confirmEmailFor, setConfirmEmailFor] = useState<string | null>(null);
-  const [name, setName] = useState('');
+  const [forgot, setForgot] = useState<'form' | 'sent' | null>(null);
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
@@ -44,7 +47,8 @@ export default function Auth() {
   const passwordStrong = passwordChecks.every((rule) => rule.ok);
   const passwordsMatch = password === passwordConfirm;
   const showMismatch = passwordConfirm.length > 0 && !passwordsMatch;
-  const canSignUp = name.trim().length > 0 && email.trim().length > 0 && passwordStrong && passwordsMatch;
+  const canSignUp =
+    firstName.trim().length > 0 && lastName.trim().length > 0 && email.trim().length > 0 && passwordStrong && passwordsMatch;
 
   const handleTabChange = () => {
     setPassword('');
@@ -71,7 +75,7 @@ export default function Auth() {
     }
     const normalizedEmail = email.trim().toLowerCase();
     setBusy(true);
-    const { error } = await signUp(normalizedEmail, password, name.trim());
+    const { error } = await signUp(normalizedEmail, password, `${firstName.trim()} ${lastName.trim()}`);
     setBusy(false);
     if (error) {
       toast.error(authErrorMessage(error));
@@ -81,6 +85,21 @@ export default function Auth() {
     setPasswordConfirm('');
     // Com confirmação de e-mail ativa no Supabase não há sessão até o usuário clicar no link.
     setConfirmEmailFor(normalizedEmail);
+  };
+
+  const handleForgot = async (event: FormEvent) => {
+    event.preventDefault();
+    const normalizedEmail = email.trim().toLowerCase();
+    setBusy(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+      redirectTo: passwordResetRedirect(),
+    });
+    setBusy(false);
+    if (error) {
+      toast.error(authErrorMessage(error));
+      return;
+    }
+    setForgot('sent');
   };
 
   return (
@@ -102,6 +121,45 @@ export default function Auth() {
                 Voltar para o login
               </Button>
             </div>
+          ) : forgot === 'sent' ? (
+            <div className="space-y-4 text-center text-sm">
+              <p>
+                Se <strong>{email.trim().toLowerCase()}</strong> estiver cadastrado, enviamos um link para criar uma nova
+                senha. Abra o e-mail e siga as instruções.
+              </p>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setForgot(null);
+                  setPassword('');
+                }}
+              >
+                Voltar para o login
+              </Button>
+            </div>
+          ) : forgot === 'form' ? (
+            <form className="space-y-4" onSubmit={(e) => void handleForgot(e)}>
+              <p className="text-sm text-muted-foreground">
+                Informe o e-mail da sua conta. Enviaremos um link para você criar uma nova senha.
+              </p>
+              <div className="space-y-2">
+                <Label htmlFor="forgot-email">E-mail</Label>
+                <Input
+                  id="forgot-email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={busy}>
+                {busy ? 'Enviando…' : 'Enviar link'}
+              </Button>
+              <Button type="button" variant="ghost" className="w-full" onClick={() => setForgot(null)}>
+                Voltar para o login
+              </Button>
+            </form>
           ) : (
             <Tabs defaultValue="signin" onValueChange={handleTabChange}>
               <TabsList className="mb-4 grid w-full grid-cols-2">
@@ -132,6 +190,15 @@ export default function Auth() {
                       onChange={(e) => setPassword(e.target.value)}
                     />
                   </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      className="text-sm text-primary underline-offset-4 hover:underline"
+                      onClick={() => setForgot('form')}
+                    >
+                      Esqueci minha senha
+                    </button>
+                  </div>
                   <Button type="submit" className="w-full" disabled={busy}>
                     {busy ? 'Entrando…' : 'Entrar'}
                   </Button>
@@ -140,16 +207,29 @@ export default function Auth() {
 
               <TabsContent value="signup">
                 <form className="space-y-4" onSubmit={(e) => void handleSignUp(e)}>
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-name">Seu nome</Label>
-                    <Input
-                      id="signup-name"
-                      autoComplete="name"
-                      required
-                      maxLength={120}
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                    />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-2">
+                      <Label htmlFor="signup-first-name">Nome</Label>
+                      <Input
+                        id="signup-first-name"
+                        autoComplete="given-name"
+                        required
+                        maxLength={60}
+                        value={firstName}
+                        onChange={(e) => setFirstName(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="signup-last-name">Sobrenome</Label>
+                      <Input
+                        id="signup-last-name"
+                        autoComplete="family-name"
+                        required
+                        maxLength={60}
+                        value={lastName}
+                        onChange={(e) => setLastName(e.target.value)}
+                      />
+                    </div>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="signup-email">E-mail</Label>

@@ -87,6 +87,7 @@ export const ButtonService = {
         type: button.type,
         url: button.url,
         image: button.image,
+        image_position: button.image_position,
         background_color: button.background_color,
         text_color: button.text_color,
         visible: button.visible,
