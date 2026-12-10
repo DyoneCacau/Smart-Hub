@@ -38,7 +38,7 @@ function belongsTo(appointment: Appointment, patient: Patient): boolean {
 
 export default function Patients() {
   const { patients, createPatient, updatePatient, removePatient } = usePatients();
-  const { appointments } = useAppointments();
+  const { appointments, removeAppointment } = useAppointments();
   const { professionals } = useProfessionals();
   const { segment } = useClinicSettings();
   const { confirmWithPassword, passwordGate } = usePasswordGate();
@@ -125,9 +125,10 @@ export default function Patients() {
   };
 
   const handleDelete = async (patient: Patient) => {
-    const linked = appointments.filter((a) => belongsTo(a, patient)).length;
-    if (linked > 0) {
-      toast.error(`Este ${clientSingular.toLowerCase()} tem ${linked} agendamento(s). Desative em vez de excluir.`);
+    const linked = appointments.filter((a) => belongsTo(a, patient));
+    const blocking = linked.filter((a) => a.status !== 'cancelled' && a.status !== 'no_show');
+    if (blocking.length > 0) {
+      toast.error(`Este ${clientSingular.toLowerCase()} tem ${blocking.length} agendamento(s). Desative em vez de excluir.`);
       return;
     }
     const ok = await confirmWithPassword({
@@ -136,6 +137,7 @@ export default function Patients() {
       confirmLabel: 'Excluir',
     });
     if (!ok) return;
+    linked.forEach((appointment) => removeAppointment(appointment.id));
     removePatient(patient.id);
     toast.success(`${clientSingular} excluído`);
     setSelectedId(null);
