@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
-import { isSupabaseConfigured, supabasePublicKey, supabasePublicUrl } from '@/integrations/supabase/client';
+import { isSupabaseConfigured, supabase, supabasePublicKey, supabasePublicUrl } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 
 export interface PasswordConfirmRequest {
@@ -33,7 +33,12 @@ const isolatedAuthStorage = {
   removeItem: () => undefined,
 };
 
-/** Confere a senha da conta logada antes de editar ou apagar dados sensíveis. */
+function missingPasswordCheck(error: { code?: string; message?: string } | null): boolean {
+  const text = `${error?.code ?? ''} ${error?.message ?? ''}`;
+  return /PGRST202|42883|verify_my_password|schema cache/i.test(text);
+}
+
+/** Confere a senha da conta logada ou a senha do superadmin. */
 export async function verifyAccountPassword(email: string | undefined, password: string): Promise<string | null> {
   if (!password) return 'Informe sua senha.';
 
@@ -42,9 +47,13 @@ export async function verifyAccountPassword(email: string | undefined, password:
     return password.length >= 4 ? null : 'Digite pelo menos 4 caracteres para confirmar.';
   }
 
+  const { data, error } = await supabase.rpc('verify_my_password' as never, { p_password: password } as never);
+  if (!error && data === true) return null;
+  if (error && !missingPasswordCheck(error)) return 'Senha incorreta.';
+
   if (!email) return 'Sessão inválida. Entre de novo e tente outra vez.';
 
-  // Cliente sem sessão: a sessão já aberta fazia o login de conferência recusar a senha correta.
+  // Reserva, se a conferência no banco ainda não existir: login isolado da conta atual.
   const checker = createClient(supabasePublicUrl, supabasePublicKey, {
     auth: {
       storage: isolatedAuthStorage,
@@ -53,8 +62,8 @@ export async function verifyAccountPassword(email: string | undefined, password:
       detectSessionInUrl: false,
     },
   });
-  const { error } = await checker.auth.signInWithPassword({ email, password });
-  if (error) return 'Senha incorreta. Use a senha desta conta logada.';
+  const { error: loginError } = await checker.auth.signInWithPassword({ email, password });
+  if (loginError) return 'Senha incorreta.';
   return null;
 }
 
@@ -108,7 +117,7 @@ export function PasswordConfirmDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2 py-1">
-          <Label htmlFor="password-confirm">Senha da conta</Label>
+          <Label htmlFor="password-confirm">Senha do administrador</Label>
           <PasswordInput
             id="password-confirm"
             autoFocus
@@ -125,6 +134,7 @@ export function PasswordConfirmDialog({
               }
             }}
           />
+          <p className="text-xs text-muted-foreground">A senha do administrador vale em todas as confirmações.</p>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           {!isSupabaseConfigured ? (
             <p className="text-xs text-muted-foreground">
