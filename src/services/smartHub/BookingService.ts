@@ -34,6 +34,8 @@ export interface BookingSlot {
   start_time: string;
   end_time: string;
   label?: string;
+  /** Horário já reservado, visível só quando o admin libera a agenda pública. */
+  taken?: boolean;
 }
 
 export interface BookingSpaceUse {
@@ -395,7 +397,9 @@ export const BookingService = {
       procedure: payload.procedure as BookingAvailabilityResult['procedure'],
       professional: payload.professional as BookingAvailabilityResult['professional'],
       timezone: typeof payload.timezone === 'string' ? payload.timezone : undefined,
-      slots: Array.isArray(payload.slots) ? (payload.slots as BookingSlot[]) : [],
+      slots: Array.isArray(payload.slots)
+        ? (payload.slots as BookingSlot[]).map((slot) => ({ ...slot, taken: slot.taken === true }))
+        : [],
     };
   },
 

@@ -527,6 +527,7 @@ export function HubBookingWizard({
 
   const toggleRoomHour = (slot: BookingSlot) => {
     setSelectedDate(slot.date);
+    if (slot.taken) return;
     setSelectedSlots((current) => {
       const sameDay = current.filter((item) => item.date === slot.date);
       const exists = sameDay.some((item) => item.start_time === slot.start_time);
@@ -553,6 +554,7 @@ export function HubBookingWizard({
   };
 
   const selectSlot = (slot: BookingSlot) => {
+    if (slot.taken) return;
     setSelectedSlot(slot);
     setSelectedDate(slot.date);
     idempotencyRef.current = null;
@@ -1184,17 +1186,24 @@ export function HubBookingWizard({
                             type="button"
                             role="listitem"
                             aria-pressed={active}
+                            disabled={slot.taken === true}
                             className={cn(
                               'min-h-12 rounded-lg border px-2 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                              active
-                                ? 'border-primary bg-primary text-primary-foreground'
-                                : 'bg-background hover:border-primary'
+                              slot.taken
+                                ? 'cursor-not-allowed border-dashed bg-muted text-muted-foreground'
+                                : active
+                                  ? 'border-primary bg-primary text-primary-foreground'
+                                  : 'bg-background hover:border-primary'
                             )}
                             onClick={() => (roomMode ? toggleRoomHour(slot) : selectSlot(slot))}
                           >
-                            {condoMode
-                              ? `${slot.label || 'Turno'} · ${formatBookingTimeRange(slot.start_time, slot.end_time)}`
-                              : slot.start_time}
+                            {slot.taken
+                              ? condoMode
+                                ? `${slot.label || 'Turno'} · ${formatBookingTimeRange(slot.start_time, slot.end_time)} · Reservado`
+                                : `${slot.start_time} · Reservado`
+                              : condoMode
+                                ? `${slot.label || 'Turno'} · ${formatBookingTimeRange(slot.start_time, slot.end_time)}`
+                                : slot.start_time}
                           </button>
                         );
                       })}

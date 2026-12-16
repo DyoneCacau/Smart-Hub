@@ -514,6 +514,24 @@ export default function SmartHubButtons() {
           aria-label="Ativar agendamento online"
         />
       </div>
+      <div className="flex items-start justify-between gap-4 rounded-lg border px-3 py-3">
+        <div className="space-y-1">
+          <p className="text-sm font-medium">Mostrar horários já agendados</p>
+          <p className="text-sm text-muted-foreground">
+            No link externo, o visitante vê os dias e horários ocupados como reservados e só escolhe um horário livre.
+          </p>
+        </div>
+        <Switch
+          checked={hub?.visual_config?.show_booked_slots === true}
+          disabled={updateHub.isPending}
+          onCheckedChange={(v) =>
+            void updateHub
+              .mutateAsync({ visual_config: { ...(hub?.visual_config ?? {}), show_booked_slots: v } })
+              .catch(() => undefined)
+          }
+          aria-label="Mostrar horários já agendados no link"
+        />
+      </div>
 
       {readinessItems.length ? (
         <ul className="grid gap-2 sm:grid-cols-2">

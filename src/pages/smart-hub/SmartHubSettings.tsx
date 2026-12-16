@@ -1029,6 +1029,26 @@ export default function SmartHubSettings() {
             onCheckedChange={(v) => void handlePublicBookingToggle(v)}
           />
         </div>
+        <div className="flex items-start justify-between gap-3 rounded-lg border px-3 py-3">
+          <div className="space-y-1 pr-2">
+            <Label htmlFor="show_booked_slots">Mostrar horários já agendados no link</Label>
+            <p className="text-xs text-muted-foreground">
+              O visitante vê os dias e horários ocupados, marcados como reservados, e só consegue escolher um horário livre.
+            </p>
+          </div>
+          <Switch
+            id="show_booked_slots"
+            checked={visualConfig.show_booked_slots === true}
+            disabled={!canEditHub || updateHub.isPending}
+            onCheckedChange={(v) => {
+              const previous = visualConfig;
+              setVisualConfig({ ...visualConfig, show_booked_slots: v });
+              void updateHub
+                .mutateAsync({ visual_config: { ...(hub?.visual_config ?? {}), show_booked_slots: v } })
+                .catch(() => setVisualConfig(previous));
+            }}
+          />
+        </div>
         <div className="space-y-3">
           <p className="text-sm font-medium">Quem o visitante escolhe</p>
           <div className="grid gap-2 sm:grid-cols-2">

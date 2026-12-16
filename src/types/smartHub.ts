@@ -158,6 +158,8 @@ export interface SmartHubVisualConfig {
   floating_whatsapp?: boolean;
   /** O que o visitante escolhe no segundo passo da reserva. */
   booking_pick?: 'professional' | 'room';
+  /** No link público, mostra os dias e horários que já estão reservados. */
+  show_booked_slots?: boolean;
   booking_rooms?: { id: string; name: string; hour_price?: number; unit_name?: string; unit_color?: string }[];
   booking_hours?: { start: string; end: string; days: number[] };
   /** Como a academia cobra o profissional que reserva a sala. */
