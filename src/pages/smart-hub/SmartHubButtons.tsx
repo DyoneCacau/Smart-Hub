@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   Check,
   ClipboardList,
+  Copy,
   Info,
   Link2,
   MapPin,
@@ -208,6 +209,7 @@ export default function SmartHubButtons() {
     isLoading: loadingButtons,
     createButton,
     updateButton,
+    duplicateButton,
     deleteButton,
     reorderButtons,
   } = useHubButtons(hub?.id);
@@ -493,14 +495,14 @@ export default function SmartHubButtons() {
           </div>
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold">Agendamento online</h2>
+              <h2 className="font-semibold">{isCondo ? 'Reservas no link' : 'Agendamento online'}</h2>
               <Badge variant={bookingEnabled ? 'default' : 'secondary'}>
                 {bookingEnabled ? 'Ativo' : 'Desativado'}
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground">
               {isCondo
-                ? 'Ao clicar no botão, o visitante reserva o espaço. A reserva entra direto na Agenda.'
+                ? 'Ao clicar no botão, o visitante reserva o espaço. A reserva entra direto em Reservas.'
                 : isGym
                   ? 'Ao clicar no botão, o visitante escolhe a sala, a data e um horário livre. A reserva entra direto na Agenda.'
                   : 'Ao clicar no botão, o visitante escolhe o procedimento, o profissional, a data e um horário livre na sua agenda. O agendamento entra direto na Agenda como confirmado.'}
@@ -516,7 +518,9 @@ export default function SmartHubButtons() {
       </div>
       <div className="flex items-start justify-between gap-4 rounded-lg border px-3 py-3">
         <div className="space-y-1">
-          <p className="text-sm font-medium">Mostrar horários já agendados</p>
+          <p className="text-sm font-medium">
+            {isCondo ? 'Mostrar dias e horários já reservados' : 'Mostrar horários já agendados'}
+          </p>
           <p className="text-sm text-muted-foreground">
             No link externo, o visitante vê os dias e horários ocupados como reservados e só escolhe um horário livre.
           </p>
@@ -985,6 +989,16 @@ export default function SmartHubButtons() {
                         <Badge variant={btn.visible ? 'default' : 'secondary'}>
                           {btn.visible ? 'Visível' : 'Oculto'}
                         </Badge>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          disabled={duplicateButton.isPending}
+                          onClick={() => duplicateButton.mutate(btn)}
+                          aria-label="Clonar botão"
+                          title="Clonar botão"
+                        >
+                          <Copy className="h-4 w-4" />
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon"

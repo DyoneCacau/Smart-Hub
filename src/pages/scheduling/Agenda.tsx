@@ -5,6 +5,7 @@ import { ptBR } from 'date-fns/locale';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { AgendaFilters } from '@/components/agenda/AgendaFilters';
 import { AgendaStats } from '@/components/agenda/AgendaStats';
@@ -14,6 +15,7 @@ import { MonthView } from '@/components/agenda/MonthView';
 import { AppointmentFormDialog } from '@/components/agenda/AppointmentFormDialog';
 import type { AppointmentActions } from '@/components/agenda/AppointmentCard';
 import { useClinicSettings } from '@/hooks/useClinicSettings';
+import { useSmartHub } from '@/hooks/useSmartHub';
 import { useClinicSpaces } from '@/hooks/useClinicSpaces';
 import { usePasswordGate } from '@/hooks/usePasswordGate';
 import { useAppointments, usePatients, useProcedures, useProfessionals } from '@/hooks/useScheduling';
@@ -50,6 +52,8 @@ export default function Agenda() {
   const { procedures, activeProcedures } = useProcedures();
   const { patients } = usePatients();
   const { segment, establishmentName, businessHours } = useClinicSettings();
+  const { hub, updateHub } = useSmartHub();
+  const condo = isCondoSegment(segment.id);
   const condoShifts = resolveCondoShifts(businessHours);
   const { confirmWithPassword, passwordGate } = usePasswordGate();
 
@@ -201,21 +205,43 @@ export default function Agenda() {
 
   return (
     <AppLayout
-      title={isCondoSegment(segment.id) ? 'Reservas' : 'Agenda'}
+      title={condo ? 'Reservas' : 'Agenda'}
       description={
-        isCondoSegment(segment.id)
+        condo
           ? `Deck com churrasqueira e piscina. ${describeCondoRules(businessHours)}`
           : `Gerencie os agendamentos ${segment.establishmentOf}`
       }
       actions={
         <Button onClick={() => void openForm(null, selectedDate)}>
           <Plus className="mr-2 h-4 w-4" />
-          {isCondoSegment(segment.id) ? 'Nova reserva' : 'Novo agendamento'}
+          {condo ? 'Nova reserva' : 'Novo agendamento'}
         </Button>
       }
     >
       <div className="space-y-6">
-        {activeProfessionals.length === 0 && segment.id !== 'academia' && !isCondoSegment(segment.id) && rooms.filter((room) => room.isActive).length === 0 && (
+        {condo && hub ? (
+          <div className="flex items-start justify-between gap-4 rounded-lg border bg-card px-4 py-3">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Mostrar reservas no link externo</p>
+              <p className="text-sm text-muted-foreground">
+                O visitante vê os dias e horários já reservados e só consegue escolher um horário livre.
+              </p>
+            </div>
+            <Switch
+              checked={hub.visual_config?.show_booked_slots === true}
+              disabled={updateHub.isPending}
+              onCheckedChange={(value) =>
+                void updateHub
+                  .mutateAsync({
+                    visual_config: { ...(hub.visual_config ?? {}), show_booked_slots: value },
+                  })
+                  .catch(() => undefined)
+              }
+              aria-label="Mostrar reservas no link externo"
+            />
+          </div>
+        ) : null}
+        {activeProfessionals.length === 0 && segment.id !== 'academia' && !condo && rooms.filter((room) => room.isActive).length === 0 && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             Nenhum profissional ativo cadastrado.{' '}
             <Link to="/profissionais" className="font-medium underline">

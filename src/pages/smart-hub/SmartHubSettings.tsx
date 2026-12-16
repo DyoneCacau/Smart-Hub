@@ -670,7 +670,7 @@ export default function SmartHubSettings() {
             value="agenda"
             className="rounded-lg px-3 py-2.5 text-sm font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow"
           >
-            Agenda
+            {segment.id === 'condominio' ? 'Reservas' : 'Agenda'}
           </TabsTrigger>
           <TabsTrigger
             value="mais"
@@ -1010,7 +1010,9 @@ export default function SmartHubSettings() {
 
         <TabsContent value="agenda" className="space-y-6">
       <div className="space-y-6 rounded-lg border bg-card p-4 sm:p-6">
-        <h3 className="text-sm font-semibold">Agendamento online</h3>
+        <h3 className="text-sm font-semibold">
+          {segment.id === 'condominio' ? 'Reservas no link' : 'Agendamento online'}
+        </h3>
         <div className="flex items-start justify-between gap-3 rounded-lg border px-3 py-3">
           <div className="space-y-1 pr-2">
             <Label htmlFor="public_booking_enabled">
@@ -1031,7 +1033,11 @@ export default function SmartHubSettings() {
         </div>
         <div className="flex items-start justify-between gap-3 rounded-lg border px-3 py-3">
           <div className="space-y-1 pr-2">
-            <Label htmlFor="show_booked_slots">Mostrar horários já agendados no link</Label>
+            <Label htmlFor="show_booked_slots">
+              {segment.id === 'condominio'
+                ? 'Mostrar dias e horários já reservados no link'
+                : 'Mostrar horários já agendados no link'}
+            </Label>
             <p className="text-xs text-muted-foreground">
               O visitante vê os dias e horários ocupados, marcados como reservados, e só consegue escolher um horário livre.
             </p>
