@@ -41,6 +41,7 @@ import {
   todayYmdLocal,
 } from '@/services/smartHub';
 import { isPublicBookingEnabled } from '@/components/smart-hub/buttonIntentOptions';
+import { CondoBookingResident } from '@/components/smart-hub/CondoBookingResident';
 import type { SmartHub, SmartHubButton } from '@/types/smartHub';
 import type {
   BookingCatalogProcedure,
@@ -182,6 +183,7 @@ export function HubBookingWizard({
   const [staffChecking, setStaffChecking] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [rulesAccepted, setRulesAccepted] = useState(false);
+  const [residentId, setResidentId] = useState<string | null>(null);
 
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -304,6 +306,7 @@ export function HubBookingWizard({
     setStaffMatch(null);
     setPrivacyAccepted(false);
     setRulesAccepted(false);
+    setResidentId(null);
     setFieldError(null);
     setConfirmError(null);
     setSubmitting(false);
@@ -593,6 +596,10 @@ export function HubBookingWizard({
       }
     }
     if (condoMode) {
+      if (!residentId) {
+        setFieldError('Escolha o morador cadastrado ou use Não estou cadastrado.');
+        return false;
+      }
       const people = Number(guestCount);
       if (!spaceUse.deck && !spaceUse.grill && !spaceUse.pool) {
         setFieldError('Marque o que vai usar: deck, churrasqueira ou piscina.');
@@ -1284,11 +1291,25 @@ export function HubBookingWizard({
             >
               <p className="text-sm text-muted-foreground">
                 {condoMode
-                  ? 'Marque o que vai usar e informe quantas pessoas vão.'
+                  ? 'Escolha o morador, marque o que vai usar e informe quantas pessoas vão.'
                   : roomMode
                     ? 'Se for funcionário, marque a opção e informe o CPF ou a matrícula. O nome aparece quando o cadastro for encontrado.'
                     : 'Preencha para concluir o agendamento e o seu cadastro na clínica.'}
               </p>
+              {condoMode ? (
+                <CondoBookingResident
+                  slug={hub.slug}
+                  selectedId={residentId}
+                  onSelect={(resident) => {
+                    setResidentId(resident.id);
+                    setName(resident.name);
+                    setPhone(formatPhoneMaskBr(resident.phone));
+                    setBlock(resident.block || '');
+                    setApartment(resident.apartment || '');
+                    setFieldError(null);
+                  }}
+                />
+              ) : null}
               {condoMode ? (
                 <div className="space-y-4">
                   <div className="space-y-2">
@@ -1360,6 +1381,8 @@ export function HubBookingWizard({
                   ) : null}
                 </div>
               ) : null}
+              {!condoMode || residentId ? (
+              <>
               <div className="space-y-2">
                 <Label htmlFor="booking-name">
                   {condoMode ? 'Nome completo' : roomMode ? 'Nome e sobrenome' : 'Nome completo'}
@@ -1440,6 +1463,8 @@ export function HubBookingWizard({
                     />
                   </div>
                 </>
+              ) : null}
+              </>
               ) : null}
               {roomMode ? (
                 <div className="grid gap-4 sm:grid-cols-2">

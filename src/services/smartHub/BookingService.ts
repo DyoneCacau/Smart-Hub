@@ -29,6 +29,14 @@ export const BOOKING_PUBLIC_ERROR_MESSAGES: Record<string, string> = {
   sql_missing: 'A reserva de sala ainda não foi ativada. Avise a academia.',
 };
 
+export interface CondoResidentOption {
+  id: string;
+  name: string;
+  phone: string;
+  block: string;
+  apartment: string;
+}
+
 export interface BookingSlot {
   date: string;
   start_time: string;
@@ -512,5 +520,64 @@ export const BookingService = {
     } catch (err) {
       return err instanceof TypeError ? bookingFailure('network_error') : bookingFailure('server_error');
     }
+  },
+
+  async listCondoResidents(
+    slug: string,
+  ): Promise<{ ok: true; residents: CondoResidentOption[] } | { ok: false; code: string; error: string }> {
+    if (!isSupabaseConfigured) return { ok: true, residents: [] };
+    const payload = await callBookingRpc('smart_hub_condo_residents', { p_slug: slug });
+    if (isBookingFailure(payload)) return payload;
+    const residents = Array.isArray(payload.residents)
+      ? payload.residents.filter(isRecord).flatMap((item) => {
+          const id = typeof item.id === 'string' ? item.id : '';
+          const name = typeof item.name === 'string' ? item.name.trim() : '';
+          if (!id || !name) return [];
+          return [{
+            id,
+            name,
+            phone: typeof item.phone === 'string' ? item.phone : '',
+            block: typeof item.block === 'string' ? item.block : '',
+            apartment: typeof item.apartment === 'string' ? item.apartment : '',
+          }];
+        })
+      : [];
+    return { ok: true, residents };
+  },
+
+  async registerCondoResident(input: {
+    slug: string;
+    name: string;
+    phone: string;
+    email?: string;
+    cpf?: string;
+    birth_date?: string;
+    block: string;
+    apartment: string;
+    floor?: string;
+    address?: string;
+    occupancy: 'Proprietário' | 'Inquilino';
+    phone2?: string;
+    companion_relation?: string;
+    companion_name?: string;
+    companion_phone?: string;
+  }): Promise<{ ok: true; resident: CondoResidentOption } | { ok: false; code: string; error: string }> {
+    if (!isSupabaseConfigured) return bookingFailure('server_error');
+    const payload = await callBookingRpc('smart_hub_condo_register_resident', { p_payload: input });
+    if (isBookingFailure(payload)) return payload;
+    const row = isRecord(payload.resident) ? payload.resident : null;
+    const id = row && typeof row.id === 'string' ? row.id : '';
+    const name = row && typeof row.name === 'string' ? row.name.trim() : '';
+    if (!id || !name) return bookingFailure('resident_invalid', 'Não foi possível salvar o cadastro.');
+    return {
+      ok: true,
+      resident: {
+        id,
+        name,
+        phone: typeof row.phone === 'string' ? row.phone : input.phone,
+        block: typeof row.block === 'string' ? row.block : input.block,
+        apartment: typeof row.apartment === 'string' ? row.apartment : input.apartment,
+      },
+    };
   },
 };

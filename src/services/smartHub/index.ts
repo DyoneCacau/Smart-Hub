@@ -60,6 +60,7 @@ export {
 } from './BookingService';
 export type {
   BookingSlot,
+  CondoResidentOption,
   BookingCatalogProcedure,
   BookingCatalogProfessional,
   BookingCatalogResult,
