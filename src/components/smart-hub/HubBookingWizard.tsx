@@ -1291,7 +1291,7 @@ export function HubBookingWizard({
             >
               <p className="text-sm text-muted-foreground">
                 {condoMode
-                  ? 'Escolha o morador, marque o que vai usar e informe quantas pessoas vão.'
+                  ? 'Marque o que vai usar e informe quantas pessoas vão.'
                   : roomMode
                     ? 'Se for funcionário, marque a opção e informe o CPF ou a matrícula. O nome aparece quando o cadastro for encontrado.'
                     : 'Preencha para concluir o agendamento e o seu cadastro na clínica.'}

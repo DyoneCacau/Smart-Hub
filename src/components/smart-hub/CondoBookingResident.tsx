@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ChevronDown, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent } from '@/components/ui/popover';
+import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { CONDO_COMPANION_RELATIONS, CONDO_OCCUPANCY_LABELS, residentUnitLabel } from '@/lib/condoBooking';
 import { formatCPF, isValidCPF } from '@/lib/patientFormat';
 import {
@@ -15,6 +17,20 @@ import {
 import { cn } from '@/lib/utils';
 
 type OccupancyLabel = (typeof CONDO_OCCUPANCY_LABELS)[keyof typeof CONDO_OCCUPANCY_LABELS];
+
+function foldText(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR');
+}
+
+function matchesFirstLetters(resident: CondoResidentOption, query: string) {
+  const term = foldText(query.trim());
+  if (!term) return true;
+  const words = foldText(`${resident.name} ${resident.block} ${resident.apartment}`).split(/\s+/).filter(Boolean);
+  return words.some((word) => word.startsWith(term)) || foldText(resident.name).startsWith(term);
+}
 
 export function CondoBookingResident({
   slug,
@@ -29,6 +45,7 @@ export function CondoBookingResident({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -66,13 +83,10 @@ export function CondoBookingResident({
     };
   }, [slug]);
 
-  const visible = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase('pt-BR');
-    if (!term) return residents;
-    return residents.filter((resident) =>
-      [resident.name, resident.block, resident.apartment].join(' ').toLocaleLowerCase('pt-BR').includes(term),
-    );
-  }, [query, residents]);
+  const visible = useMemo(
+    () => residents.filter((resident) => matchesFirstLetters(resident, query)),
+    [query, residents],
+  );
 
   const save = async () => {
     if (name.trim().split(/\s+/).filter(Boolean).length < 2) {
@@ -137,6 +151,8 @@ export function CondoBookingResident({
       return [...without, saved].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     });
     setRegistering(false);
+    setOpen(false);
+    setQuery('');
     onSelect(saved);
   };
 
@@ -296,66 +312,105 @@ export function CondoBookingResident({
     );
   }
 
+  const selected = residents.find((resident) => resident.id === selectedId);
+  const selectedText = selected ? [selected.name, residentUnitLabel(selected)].filter(Boolean).join(' · ') : '';
+
   return (
     <div className="space-y-2">
       <Label htmlFor="resident-search">Morador</Label>
-      <p className="text-xs text-muted-foreground">
-        Escolha o cadastro. Nome, telefone, bloco e apartamento entram sozinhos na reserva.
-      </p>
-      <Input
-        id="resident-search"
-        value={query}
-        placeholder="Buscar por nome, bloco ou apartamento"
-        onChange={(event) => setQuery(event.target.value)}
-        className="h-11"
-      />
-      {loading ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Carregando moradores…
-        </p>
-      ) : null}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverPrimitive.Anchor asChild>
+          <div className="relative">
+            <Input
+              id="resident-search"
+              role="combobox"
+              aria-expanded={open}
+              aria-autocomplete="list"
+              autoComplete="off"
+              disabled={loading}
+              value={open ? query : selectedText}
+              placeholder={loading ? 'Carregando moradores…' : 'Digite as primeiras letras'}
+              onFocus={() => {
+                setQuery('');
+                setOpen(true);
+              }}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setOpen(true);
+              }}
+              className="h-11 pr-10"
+            />
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="Abrir lista de moradores"
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setOpen((current) => !current)}
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
+          </div>
+        </PopoverPrimitive.Anchor>
+        <PopoverContent
+          align="start"
+          sideOffset={6}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          className="p-0"
+          style={{ width: 'var(--radix-popover-trigger-width)' }}
+        >
+          <div className="max-h-56 overflow-y-auto" role="listbox" aria-label="Moradores cadastrados">
+            {visible.map((resident) => {
+              const unit = residentUnitLabel(resident);
+              const active = resident.id === selectedId;
+              return (
+                <button
+                  key={resident.id}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  className={cn(
+                    'flex w-full flex-col items-start px-3 py-2 text-left text-sm',
+                    active ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
+                  )}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    setQuery('');
+                    setOpen(false);
+                    onSelect(resident);
+                  }}
+                >
+                  <span className="font-medium">{resident.name}</span>
+                  {unit ? (
+                    <span className={cn('text-xs', active ? 'text-primary-foreground/80' : 'text-muted-foreground')}>
+                      {unit}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+            {visible.length === 0 ? (
+              <p className="px-3 py-2 text-sm text-muted-foreground">Nenhum morador com essas letras.</p>
+            ) : null}
+            <button
+              type="button"
+              className="w-full border-t px-3 py-2.5 text-left text-sm font-medium text-primary hover:bg-muted"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setOpen(false);
+                setFormError(null);
+                setRegistering(true);
+              }}
+            >
+              Não estou cadastrado
+            </button>
+          </div>
+        </PopoverContent>
+      </Popover>
       {loadError ? (
         <p className="text-sm text-destructive" role="alert">
           {loadError}
         </p>
-      ) : null}
-      {!loading ? (
-        <div className="max-h-64 overflow-y-auto rounded-lg border" role="listbox" aria-label="Moradores cadastrados">
-          {visible.map((resident) => {
-            const unit = residentUnitLabel(resident);
-            const active = resident.id === selectedId;
-            return (
-              <button
-                key={resident.id}
-                type="button"
-                role="option"
-                aria-selected={active}
-                className={cn(
-                  'flex w-full flex-col items-start gap-0.5 border-b px-3 py-2.5 text-left text-sm last:border-b-0',
-                  active ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
-                )}
-                onClick={() => onSelect(resident)}
-              >
-                <span className="font-medium">{resident.name}</span>
-                {unit ? <span className={cn('text-xs', active ? 'text-primary-foreground/80' : 'text-muted-foreground')}>{unit}</span> : null}
-              </button>
-            );
-          })}
-          {visible.length === 0 ? (
-            <p className="px-3 py-3 text-sm text-muted-foreground">Nenhum morador encontrado com essa busca.</p>
-          ) : null}
-          <button
-            type="button"
-            className="sticky bottom-0 w-full border-t bg-background px-3 py-3 text-left text-sm font-medium text-primary"
-            onClick={() => {
-              setFormError(null);
-              setRegistering(true);
-            }}
-          >
-            Não estou cadastrado
-          </button>
-        </div>
       ) : null}
     </div>
   );
