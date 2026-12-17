@@ -1139,6 +1139,35 @@ export function HubBookingWizard({
 
               {!slotsLoading && daysWithSlots.length > 0 ? (
                 <div className="space-y-3">
+                  {condoMode && daysWithSlots.some((day) => day.slots.some((slot) => slot.taken)) ? (
+                    <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
+                      <p className="text-sm font-medium">Reservas já feitas</p>
+                      <ul className="space-y-2">
+                        {daysWithSlots
+                          .filter((day) => day.slots.some((slot) => slot.taken))
+                          .map((day) => (
+                            <li key={`reserved-${day.date}`}>
+                              <p className="text-sm font-medium capitalize">{formatBookingDateLabel(day.date)}</p>
+                              <ul className="mt-1 space-y-1">
+                                {day.slots
+                                  .filter((slot) => slot.taken)
+                                  .map((slot) => (
+                                    <li
+                                      key={`reserved-${slot.date}-${slot.start_time}`}
+                                      className="text-sm text-muted-foreground"
+                                    >
+                                      {slot.label || 'Turno'} · {formatBookingTimeRange(slot.start_time, slot.end_time)}
+                                      {' · '}
+                                      {slot.resident || 'Morador'}
+                                      {slot.unit ? ` · ${slot.unit}` : ''}
+                                    </li>
+                                  ))}
+                              </ul>
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  ) : null}
                   <div className="flex flex-wrap gap-2" role="list" aria-label="Datas disponíveis">
                     {daysWithSlots.map((day) => (
                       <button
@@ -1197,13 +1226,23 @@ export function HubBookingWizard({
                             )}
                             onClick={() => (roomMode ? toggleRoomHour(slot) : selectSlot(slot))}
                           >
-                            {slot.taken
-                              ? condoMode
-                                ? `${slot.label || 'Turno'} · ${formatBookingTimeRange(slot.start_time, slot.end_time)} · Reservado`
-                                : `${slot.start_time} · Reservado`
-                              : condoMode
-                                ? `${slot.label || 'Turno'} · ${formatBookingTimeRange(slot.start_time, slot.end_time)}`
-                                : slot.start_time}
+                            {slot.taken ? (
+                              <span className="flex flex-col gap-0.5">
+                                <span>
+                                  {condoMode
+                                    ? `${slot.label || 'Turno'} · ${formatBookingTimeRange(slot.start_time, slot.end_time)}`
+                                    : slot.start_time}
+                                </span>
+                                <span className="text-xs font-normal">
+                                  Reservado{slot.resident ? ` · ${slot.resident}` : ''}
+                                  {slot.unit ? ` · ${slot.unit}` : ''}
+                                </span>
+                              </span>
+                            ) : condoMode ? (
+                              `${slot.label || 'Turno'} · ${formatBookingTimeRange(slot.start_time, slot.end_time)}`
+                            ) : (
+                              slot.start_time
+                            )}
                           </button>
                         );
                       })}

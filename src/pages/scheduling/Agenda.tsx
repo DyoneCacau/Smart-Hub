@@ -224,7 +224,7 @@ export default function Agenda() {
             <div className="space-y-1">
               <p className="text-sm font-medium">Mostrar reservas no link externo</p>
               <p className="text-sm text-muted-foreground">
-                O visitante vê os dias e horários já reservados e só consegue escolher um horário livre.
+                O visitante vê um calendário com os dias e horários já reservados e o nome do morador. Ele só consegue escolher um horário livre.
               </p>
             </div>
             <Switch

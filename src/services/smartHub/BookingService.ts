@@ -36,6 +36,10 @@ export interface BookingSlot {
   label?: string;
   /** Horário já reservado, visível só quando o admin libera a agenda pública. */
   taken?: boolean;
+  /** Nome do morador, só no link do condomínio quando a agenda pública está ligada. */
+  resident?: string;
+  /** Bloco e apartamento, quando a reserva guardou esses dados. */
+  unit?: string;
 }
 
 export interface BookingSpaceUse {
@@ -398,7 +402,12 @@ export const BookingService = {
       professional: payload.professional as BookingAvailabilityResult['professional'],
       timezone: typeof payload.timezone === 'string' ? payload.timezone : undefined,
       slots: Array.isArray(payload.slots)
-        ? (payload.slots as BookingSlot[]).map((slot) => ({ ...slot, taken: slot.taken === true }))
+        ? (payload.slots as BookingSlot[]).map((slot) => ({
+            ...slot,
+            taken: slot.taken === true,
+            resident: typeof slot.resident === 'string' && slot.resident.trim() ? slot.resident.trim() : undefined,
+            unit: typeof slot.unit === 'string' && slot.unit.trim() ? slot.unit.trim() : undefined,
+          }))
         : [],
     };
   },

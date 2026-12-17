@@ -522,7 +522,9 @@ export default function SmartHubButtons() {
             {isCondo ? 'Mostrar dias e horários já reservados' : 'Mostrar horários já agendados'}
           </p>
           <p className="text-sm text-muted-foreground">
-            No link externo, o visitante vê os dias e horários ocupados como reservados e só escolhe um horário livre.
+            {isCondo
+              ? 'No link externo, o visitante vê os dias e horários já reservados, com o nome do morador, e só escolhe um horário livre.'
+              : 'No link externo, o visitante vê os dias e horários ocupados como reservados e só escolhe um horário livre.'}
           </p>
         </div>
         <Switch

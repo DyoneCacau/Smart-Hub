@@ -1039,7 +1039,9 @@ export default function SmartHubSettings() {
                 : 'Mostrar horários já agendados no link'}
             </Label>
             <p className="text-xs text-muted-foreground">
-              O visitante vê os dias e horários ocupados, marcados como reservados, e só consegue escolher um horário livre.
+              {segment.id === 'condominio'
+                ? 'O visitante vê os dias e horários já reservados, com o nome do morador, e só consegue escolher um horário livre.'
+                : 'O visitante vê os dias e horários ocupados, marcados como reservados, e só consegue escolher um horário livre.'}
             </p>
           </div>
           <Switch
